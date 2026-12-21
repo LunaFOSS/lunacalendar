@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Luna Calendar</string>
+    <string name="widget_month">Luna Calendar · Month</string>
+    <string name="widget_agenda">Luna Calendar · Agenda</string>
+    <string name="widget_month_description">Month grid and dates with events</string>
+    <string name="widget_agenda_description">Upcoming events by day</string>
+</resources>

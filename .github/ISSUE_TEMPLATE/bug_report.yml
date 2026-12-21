@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible problem in Luna Calendar.
+body:
+  - type: markdown
+    attributes:
+      value: Use fictional events. Leave out passwords, personal calendar data, backups, attachments and account identifiers.
+  - type: input
+    id: environment
+    attributes:
+      label: App and device
+      description: Include the app version from Settings → About, Android version and device model. For widgets, include the launcher.
+    validations:
+      required: true
+  - type: input
+    id: context
+    attributes:
+      label: Calendar and time
+      description: Which storage type or holiday calendar is involved? For date or reminder issues, include time zone, repeat rule and all-day status.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the expected result and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Additional details
+      description: Redact sensitive information from any screenshots, logs or small sample .ics snippets.

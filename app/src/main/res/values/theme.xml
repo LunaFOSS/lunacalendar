@@ -1,0 +1,12 @@
+<resources>
+    <color name="window">#F4F6F4</color>
+    <color name="icon_background">#172030</color>
+    <style name="Theme.LunaCalendar" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:colorBackground">@color/window</item>
+        <item name="android:colorAccent">#2F6F66</item>
+        <!-- AndroidX uses an AppCompat fingerprint dialog on Android 8. -->
+        <item name="alertDialogTheme">@style/Theme.AppCompat.DayNight.Dialog.Alert</item>
+    </style>
+</resources>

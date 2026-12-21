@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to Luna Calendar.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the difficulty with an example using fictional events.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How should it work?
+      description: Include any effects on calendar visibility, permissions or offline use.
+    validations:
+      required: true

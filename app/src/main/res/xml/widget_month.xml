@@ -1,0 +1,17 @@
+<!-- Android 8–11 use the dp dimensions and PNG preview. The widget's own settings
+     button also works on hosts without the framework reconfiguration action. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:targetApi="31"
+    android:minWidth="276dp" android:minHeight="244dp"
+    android:minResizeWidth="212dp" android:minResizeHeight="244dp"
+    android:targetCellWidth="4" android:targetCellHeight="4"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_initial"
+    android:previewImage="@drawable/widget_month_preview"
+    android:previewLayout="@layout/widget_month_preview"
+    android:description="@string/widget_month_description"
+    android:configure="com.lunacalendar.app.widget.WidgetSetupActivity"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />
