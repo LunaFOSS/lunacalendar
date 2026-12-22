@@ -50,7 +50,8 @@ Widgets include local System calendars by default. Choose account and Private ca
 Use **Settings → Calendars → Export calendar** to select calendars and personalized holiday details. Selections include hidden events. Account calendars are excluded.
 
 - **Encrypted backup** protects everything selected with a separate backup password, including System and Private events. **Plaintext backup** is readable by anyone with the file. Both use `.lunacal` and can include attachments.
-- **.ics** creates a readable calendar without attachments. You can also export one saved event from its editor. Use **Import calendar** for either file type. Review the selected entries and destination before importing. Restoring events creates copies.
+- **.ics** creates a readable calendar without attachments. You can also export one saved event from its editor.
+- **Import calendar** opens either file type. For backups, **Merge matching calendars** reuses a Luna calendar with the same name and storage type, keeps its settings and skips identical events. Turn it off to import copies.
 - **Scheduled exports** save to a folder you choose. Exports containing Encrypted events wait for the vault to be unlocked.
 - **Export settings** and **Import settings** transfer preferences separately as readable JSON. They exclude events, passwords, widgets and scheduled exports.
 

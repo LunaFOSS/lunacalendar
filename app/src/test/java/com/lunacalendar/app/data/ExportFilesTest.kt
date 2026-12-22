@@ -131,6 +131,14 @@ class ExportFilesTest {
         val restored = readCalendarBackup(bytes.inputStream(), "backup password".toCharArray())
         assertEquals(titles, restored.calendars.map { it.events.single().title })
         assertArrayEquals("Contents".toByteArray(), restored.files.values.single())
+        val options = RestoreOptions(restored.calendars.indices.toSet())
+        for (copy in listOf(backup, restored)) {
+            val result = graph.restoreCalendar(copy, options, Preferences()) { true }
+            assertEquals(3, result.skippedEvents)
+            assertEquals(1, graph.system.calendars().size)
+            assertEquals(1, graph.privateCalendars.calendars().size)
+            assertEquals(attachment, graph.vault.events().single().attachments.single())
+        }
         val vaultPlan = plan(TransferFile.ICS, vaultIds = setOf(0L))
         assertEquals("Encrypted", readICalendar(export(vaultPlan).inputStream()).events.single().title)
         val mixed = plan(TransferFile.ICS, setOf(id), setOf(0L), privateIds = sources)
@@ -257,10 +265,12 @@ class ExportFilesTest {
         val plan = plan(TransferFile.PLAIN, privateIds = setOf(stored.calendarId))
         val backup = readPlainCalendarBackup(export(plan).inputStream())
         assertEquals(EventStorage.PRIVATE, backup.calendars.single().storage)
+        graph.privateCalendars.delete(stored.id, stored)
         val result = graph.restoreCalendar(backup, RestoreOptions(setOf(0)), Preferences()) { true }
         assertTrue(result.hasReminders)
         assertTrue(result.preferences.extraReminders.isEmpty())
-        val destination = graph.privateCalendars.calendars().single { it.id != stored.calendarId }
+        val destination = graph.privateCalendars.calendars().single()
+        assertEquals(stored.calendarId, destination.id)
         val restored = graph.privateCalendars.exportEvents(destination.id).single()
         assertTrue(restored.isPrivate)
         assertEquals(stored.reminders, restored.reminders)
@@ -269,7 +279,98 @@ class ExportFilesTest {
         assertNotEquals(file.id, restoredFile.id)
         assertNotEquals(file.key, restoredFile.key)
         assertEquals("Notes", graph.attachments.read(restoredFile).decodeToString())
+        val repeated = graph.restoreCalendar(backup, RestoreOptions(setOf(0)), result.preferences) { true }
+        assertEquals(1, repeated.skippedEvents)
+        assertEquals(listOf(restored), graph.privateCalendars.exportEvents(stored.calendarId))
         assertFalse(graph.vault.exists())
+    }
+
+    @Test fun systemRestoreBeforeFirstScheduleReadUsesTheDefaultCalendar() {
+        assertTrue(graph.system.calendars().isEmpty())
+        val backup = CalendarBackup(listOf(BackupCalendar("Luna Calendar", -1, EventStorage.SYSTEM,
+            listOf(event.copy(id = 4, calendarId = 32)))))
+        val options = RestoreOptions(setOf(0), RestoreTarget.SYSTEM)
+        graph.restoreCalendar(backup, options, Preferences()) { true }
+        val calendar = graph.system.calendarsWithDefault().single()
+        assertFalse(calendar.imported)
+        assertEquals(graph.system.ensureCalendar(), calendar.id)
+        assertEquals(event.title, graph.system.exportEvents(calendar.id).single().title)
+    }
+
+    @Test fun restoreReusesDefaultCalendarsAndComparesSystemRemindersOnRepeat() {
+        val id = graph.system.ensureCalendar()
+        val calendar = graph.system.calendars().single()
+        val personal = graph.privateCalendars.calendars().single()
+        val rule = CalendarRule(color = -555, timedReminders = listOf(5))
+        val prefs = Preferences(hiddenCalendars = setOf(id), calendarRules = mapOf(id to rule, personal.id to rule))
+        val prior = graph.system.save(event.copy(calendarId = id, title = "Local"))
+        val day = event.copy(id = 72, calendarId = 101, allDay = true, start = start.toLocalDate().atStartOfDay(),
+            end = start.toLocalDate().plusDays(1).atStartOfDay(), reminders = listOf(-540))
+        val backup = CalendarBackup(listOf(
+            BackupCalendar(calendar.name, -1, EventStorage.SYSTEM, listOf(day)),
+            BackupCalendar(personal.name, -1, EventStorage.PRIVATE, emptyList()),
+        ))
+        val options = RestoreOptions(setOf(0, 1))
+        val result = graph.restoreCalendar(backup, options, prefs) { true }
+        assertEquals(0, result.skippedEvents)
+        assertEquals(calendar, graph.system.calendars().single())
+        assertEquals(personal, graph.privateCalendars.calendars().single())
+        val restored = graph.system.exportEvents(id).single { it.id != prior.id }
+        assertEquals(prefs.copy(extraReminders = mapOf(restored.reminderKey to day.reminders)), result.preferences)
+        val repeated = graph.restoreCalendar(backup, options, result.preferences) { true }
+        assertEquals(1, repeated.skippedEvents)
+        assertEquals(result.preferences, repeated.preferences)
+        assertEquals(setOf(prior, restored), graph.system.exportEvents(id).toSet())
+        assertEquals(1, graph.system.calendars().size)
+        assertEquals(1, graph.privateCalendars.calendars().size)
+    }
+
+    @Test fun sameNameInDifferentStoresAndVaultPersonalStaySeparateAcrossRestores() {
+        val local = calendars.accountCalendar("Personal", CalendarContract.ACCOUNT_TYPE_LOCAL)
+        calendars.accountCalendar("Personal")
+        graph.vault.create("test password".toCharArray())
+        val source = VaultCalendar("Personal", -1, id = 31, visible = false)
+        val backup = CalendarBackup(listOf(
+            BackupCalendar("Personal", -1, EventStorage.SYSTEM, listOf(event.copy(id = 1, calendarId = local))),
+            BackupCalendar("Personal", -1, EventStorage.PRIVATE, listOf(event.copy(id = 2, calendarId = -7))),
+            BackupCalendar("Personal", -1, EventStorage.ENCRYPTED, listOf(event.copy(id = 3))),
+            BackupCalendar("Personal", -1, EventStorage.ENCRYPTED, listOf(event.copy(id = 4, importId = source.id)), source),
+        ))
+        val options = RestoreOptions(backup.calendars.indices.toSet())
+        assertEquals(0, graph.restoreCalendar(backup, options, Preferences()) { true }.skippedEvents)
+        assertEquals(4, graph.restoreCalendar(backup, options, Preferences()) { true }.skippedEvents)
+        val managed = graph.system.calendars().single { it.managed }
+        assertTrue(graph.system.exportEvents(local).isEmpty())
+        assertEquals(1, graph.system.exportEvents(managed.id).size)
+        assertEquals(1, graph.privateCalendars.calendars().single().eventCount)
+        val named = graph.vault.calendars().single()
+        assertNotEquals(source.id, named.id)
+        assertFalse(named.visible)
+        assertEquals(listOf(null, named.id), graph.vault.events().map { it.importId })
+    }
+
+    @Test fun interruptedRestoreUndoesOnlyNewRowsInMatchedCalendars() {
+        val id = graph.system.ensureCalendar()
+        val system = graph.system.save(event.copy(calendarId = id, title = "Existing"))
+        val personal = graph.privateCalendars.save(event.copy(calendarId = PRIVATE_CALENDAR_ID, title = "Existing"))
+        val file = Attachment("import", "note.txt", "text/plain", 4, "")
+        val backup = CalendarBackup(listOf(
+            BackupCalendar("Personal", -1, EventStorage.PRIVATE, listOf(event.copy(id = 5, calendarId = -5))),
+            BackupCalendar(graph.system.calendars().single().name, -1, EventStorage.SYSTEM,
+                listOf(event.copy(id = 6, calendarId = 12, attachments = listOf(file)))),
+        ), mapOf(file.id to "Note".toByteArray()))
+        var inserted = false
+        assertThrows(IllegalStateException::class.java) {
+            graph.restoreCalendar(backup, RestoreOptions(setOf(0, 1)), Preferences()) {
+                inserted = graph.system.exportEvents(id).size == 2
+                !inserted
+            }
+        }
+        assertTrue(inserted)
+        assertEquals(listOf(system), graph.system.exportEvents(id))
+        assertEquals(listOf(personal), graph.privateCalendars.exportEvents(personal.calendarId))
+        assertTrue(graph.system.attachmentIds().isEmpty())
+        assertTrue(app.noBackupFilesDir.resolve("attachments").list().orEmpty().isEmpty())
     }
 
     @Test fun failedRestoreRollsBackPrivateCalendarsAsWellAsSystemCalendars() {

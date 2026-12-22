@@ -5,10 +5,16 @@ import android.net.Uri
 import com.lunacalendar.app.AppGraph
 import com.lunacalendar.app.model.*
 import com.lunacalendar.app.storage.HolidayDetails
+import com.lunacalendar.app.storage.ProviderConversionUncertainException
 import com.lunacalendar.core.*
 import com.lunacalendar.core.vault.VaultCalendar
+import com.lunacalendar.core.vault.VaultRestoreGroup
 import java.io.FilterOutputStream
 import java.io.OutputStream
+
+internal fun AppGraph.systemEvents(id: Long, prefs: Preferences) = system.exportEvents(id).map { event ->
+    prefs.extraReminders[event.reminderKey]?.let { event.copy(reminders = it) } ?: event
+}
 
 // Read source records, including hidden calendars and categories. Instances would duplicate series
 // and only cover the dates shown in the current view.
@@ -20,9 +26,7 @@ private fun AppGraph.collectCalendars(
     for (calendar in systemCalendars) {
         if (options.system != null && calendar.id !in options.system) continue
         check(active())
-        val events = system.exportEvents(calendar.id).map { event ->
-            prefs.extraReminders[event.reminderKey]?.let { event.copy(reminders = it) } ?: event
-        }
+        val events = systemEvents(calendar.id, prefs)
         val color = prefs.calendarRules[calendar.id]?.color ?: calendar.color
         add(BackupCalendar(calendar.name, color, EventStorage.SYSTEM, events))
     }
@@ -127,54 +131,64 @@ internal fun AppGraph.exportCalendar(
 
 internal fun CalendarBackup.clearFiles() = files.values.forEach { it.fill(0) }
 
-internal data class RestoreResult(val preferences: Preferences, val scheduled: Boolean, val hasReminders: Boolean)
+internal data class RestoreResult(
+    val preferences: Preferences, val scheduled: Boolean, val hasReminders: Boolean, val skippedEvents: Int,
+)
 
 internal fun AppGraph.restoreCalendar(
     backup: CalendarBackup, options: RestoreOptions, prefs: Preferences, active: () -> Boolean,
 ): RestoreResult {
     val holidayEvents = mutableListOf<Event>()
     var changes = emptyList<HolidayDetails.Change>()
-    val created = mutableListOf<Long>()
+    val undo = mutableListOf<() -> Unit>()
+    var refreshPrivate = false
     val stored = mutableListOf<Attachment>()
     fun store(file: Attachment): Attachment {
         check(active())
         val data = backup.files.getValue(file.id)
         return attachments.store(file.name, file.type, data.inputStream()).also { stored.add(it) }
     }
-    val vaultGroups = mutableListOf<Pair<VaultCalendar?, List<Event>>>()
+    val vaultGroups = mutableListOf<VaultRestoreGroup>()
     val local = mutableMapOf<String, List<Int>>()
     var hasReminders = false
-    require(options.calendars.isNotEmpty() && options.calendars.all { it in backup.calendars.indices })
+    val plan = planRestore(backup, options, prefs, active)
     var updated = prefs
     try {
-        for ((index, group) in backup.calendars.withIndex()) {
-            if (index !in options.calendars) continue
-            val destination = options.target.destination(group.storage)
+        for ((group, destination, pending, device, vaultCalendar) in plan.calendars) {
             val encrypted = destination == EventStorage.ENCRYPTED
-            val excluded = options.excludedEvents[index].orEmpty()
             check(active() && (!encrypted || vault.isOpen))
-            val selected = group.events.filterIndexed { position, _ -> position !in excluded }
-            require(selected.isNotEmpty() || group.events.isEmpty())
             if (group.holidayCountry != null && options.target == RestoreTarget.ORIGINAL) {
-                holidayEvents += if (options.attachments) selected else selected.map { it.copy(attachments = emptyList()) }
+                holidayEvents += if (options.attachments) pending else pending.map { it.copy(attachments = emptyList()) }
                 continue
             }
-            val events = selected.map { event ->
+            val calendarId = device?.id ?: if (encrypted) 0L else -1L
+            val events = pending.map { event ->
                 if (event.reminders.isNotEmpty()) hasReminders = true
                 val files = if (options.attachments) event.attachments.map(::store) else emptyList()
-                event.copy(id = 0, calendarId = if (encrypted) 0L else -1L, editable = true,
+                event.copy(id = 0, calendarId = calendarId, editable = true,
                     importId = null, attachments = files, holidayKey = null, holidayDefaults = null)
             }
             if (encrypted) {
                 val source = if (group.encrypted) group.vaultCalendar else VaultCalendar(group.name, group.color)
-                vaultGroups.add(source to events)
-            } else {
-                check(active())
-                val id = if (destination == EventStorage.PRIVATE) {
-                    privateCalendars.importCalendar(group.name, group.color, events)
-                } else system.importCalendar(group.name, group.color, events) { local.putAll(it) }
-                created.add(id)
+                vaultGroups.add(VaultRestoreGroup(source, events, vaultCalendar))
+                continue
+            }
+            check(active())
+            val isPrivate = destination == EventStorage.PRIVATE
+            if (isPrivate) refreshPrivate = true
+            if (device == null) {
+                val id = if (isPrivate) privateCalendars.importCalendar(group.name, group.color, events)
+                    else system.importCalendar(group.name, group.color, events) { local.putAll(it) }
+                undo.add {
+                    if (isPrivate) privateCalendars.deleteImportedCalendar(id) else system.deleteImportedCalendar(id)
+                }
                 updated = updated.withoutCalendar(id)
+            } else {
+                val saved = if (isPrivate) privateCalendars.insertConvertedEvents(events, device)
+                    else system.insertRestoredEvents(device, events) { local.putAll(it) }
+                undo.add {
+                    if (isPrivate) privateCalendars.undoConvertedEvents(saved) else system.undoConvertedEvents(saved)
+                }
             }
         }
         updated = updated.copy(extraReminders = updated.extraReminders + local)
@@ -184,32 +198,34 @@ internal fun AppGraph.restoreCalendar(
             if (changes.any { !it.after.reminders.isNullOrEmpty() }) hasReminders = true
             check(active())
         }
-        // Publish the vault groups together, last. A scheduler error after that commit is a
-        // warning only. Retrying the import would create duplicates.
+        // Publish the vault groups together, last. A scheduler error after that commit is a warning only.
         val vaultScheduled = vaultGroups.isEmpty() || reminders.replace { limit ->
             check(active())
             vault.restoreAndPlanReminders(vaultGroups, limit)
         }
-        val refresh = created.any { it <= PRIVATE_CALENDAR_ID } || changes.isNotEmpty()
+        val refresh = refreshPrivate || changes.isNotEmpty()
         val localScheduled = !refresh || runCatching { calendarAlarms.refresh() }.isSuccess
         for (change in changes) {
             for (file in change.before.attachments - change.after.attachments.toSet()) {
                 runCatching { attachments.remove(file) }
             }
         }
-        return RestoreResult(updated, vaultScheduled && localScheduled, hasReminders)
+        return RestoreResult(updated, vaultScheduled && localScheduled, hasReminders, plan.skippedEvents)
     } catch (error: Exception) {
         if (changes.isNotEmpty()) runCatching { holidayDetails.undo(changes) }.onFailure {
             error.addSuppressed(it)
             // A concurrent edit can retain files from this restore.
             stored.removeAll(changes.flatMap { change -> change.after.attachments }.toSet())
         }
-        created.asReversed().forEach { id ->
-            runCatching {
-                if (id <= PRIVATE_CALENDAR_ID) privateCalendars.deleteImportedCalendar(id) else system.deleteImportedCalendar(id)
-            }.onFailure(error::addSuppressed)
+        // An interrupted write or failed undo can leave live attachment references.
+        var cleanupSafe = error !is ProviderConversionUncertainException
+        for (rollback in undo.asReversed()) {
+            runCatching(rollback).onFailure {
+                error.addSuppressed(it)
+                cleanupSafe = false
+            }
         }
-        stored.forEach { runCatching { attachments.remove(it) } }
+        if (cleanupSafe) stored.forEach { runCatching { attachments.remove(it) } }
         throw error
     }
 }

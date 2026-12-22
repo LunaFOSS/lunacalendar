@@ -34,11 +34,7 @@ internal suspend fun AppGraph.readSchedule(request: CalendarState): Listing = wi
     var failure: String? = null
     if (request.calendarAccess) {
         try {
-            calendars = system.calendars()
-            if (calendars.none { it.writable && !it.imported }) {
-                system.ensureCalendar()
-                calendars = system.calendars()
-            }
+            calendars = system.calendarsWithDefault()
             ensureActive()
             val visible = calendars.map { it.id }.toSet() - request.preferences.hiddenCalendars
             if (visible.isNotEmpty()) {

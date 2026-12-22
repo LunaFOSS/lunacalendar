@@ -86,4 +86,5 @@ data class RestoreOptions(
     val attachments: Boolean = true,
     val excludedEvents: Map<Int, Set<Int>> = emptyMap(),
     val replaceHolidayDetails: Boolean = false,
+    val mergeMatchingCalendars: Boolean = true,
 )

@@ -79,10 +79,11 @@ internal class CalendarTransferViewModelTest : CalendarViewModelFixture() {
         assertTrue(page.groups.none { it.storage == EventStorage.PRIVATE })
     }
 
-    private fun restoreAll(allEncrypted: Boolean) {
+    private fun restoreAll(allEncrypted: Boolean, mergeMatchingCalendars: Boolean = true) {
         val page = state.transfer as Transfer.Restore
         model.transfers.restoreBackup(RestoreOptions(page.groups.indices.toSet(),
-            if (allEncrypted) RestoreTarget.ENCRYPTED else RestoreTarget.ORIGINAL))
+            if (allEncrypted) RestoreTarget.ENCRYPTED else RestoreTarget.ORIGINAL,
+            mergeMatchingCalendars = mergeMatchingCalendars))
     }
 
     @Test fun deletingLockedVaultWithoutProviderPermissionProtectsSystemAttachments() {
@@ -123,10 +124,29 @@ internal class CalendarTransferViewModelTest : CalendarViewModelFixture() {
         assertEquals(listOf("Ordinary", "Encrypted"), readICalendar(all.toByteArray().inputStream()).events.map { it.title })
     }
 
+    @Test fun ambiguousMatchLeavesBackupOpenAndNeverGuessesBetweenCalendars() {
+        val privateCalendars = app.graph.privateCalendars
+        privateCalendars.importCalendar("Personal", blue, emptyList())
+        val start = state.date.atTime(9, 0)
+        val event = Event(id = 1, calendarId = -2, title = "Private notes", start = start, end = start.plusHours(1))
+        val backup = CalendarBackup(listOf(BackupCalendar("Personal", blue, EventStorage.PRIVATE, listOf(event))))
+        model.transfers.stage(backup, plain = true)
+        restoreAll(allEncrypted = false)
+        settle()
+        assertEquals("Multiple calendars match. Rename one or turn off merging.", state.message)
+        assertTrue(state.transfer is Transfer.Restore)
+        assertEquals(listOf(0, 0), privateCalendars.calendars().map { it.eventCount })
+        restoreAll(allEncrypted = false, mergeMatchingCalendars = false)
+        settle()
+        assertEquals("Backup imported", state.message)
+        assertNull(state.transfer)
+        assertEquals(listOf(0, 0, 1), privateCalendars.calendars().map { it.eventCount })
+    }
+
     @Test fun privatePlaintextExportAndOriginalRestoreWorkWithoutSystemAccessOrAVault() {
         val start = state.date.atTime(9, 0)
         val calendar = state.privateCalendars.single()
-        app.graph.privateCalendars.save(Event(calendarId = calendar.id, title = "Private notes",
+        val original = app.graph.privateCalendars.save(Event(calendarId = calendar.id, title = "Private notes",
             start = start, end = start.plusHours(1), reminders = listOf(60)))
         model.background()
         model.resume()
@@ -144,17 +164,24 @@ internal class CalendarTransferViewModelTest : CalendarViewModelFixture() {
                 assertEquals("Private notes", readICalendar(bytes.inputStream()).events.single().title)
             } else {
                 val uri = Uri.parse("content://test.files/private.lunacal")
-                shadowOf(app.contentResolver).registerInputStream(uri, bytes.inputStream())
-                model.readCalendar(uri)
-                settle()
-                val staged = state.transfer as Transfer.Restore
-                assertEquals(EventStorage.PRIVATE, staged.groups.single().storage)
-                model.transfers.restoreBackup(RestoreOptions(setOf(0)))
-                settle()
+                app.graph.privateCalendars.delete(original.id, original)
+                fun restore() {
+                    shadowOf(app.contentResolver).registerInputStream(uri, bytes.inputStream())
+                    model.readCalendar(uri)
+                    settle()
+                    val staged = state.transfer as Transfer.Restore
+                    assertEquals(EventStorage.PRIVATE, staged.groups.single().storage)
+                    model.transfers.restoreBackup(RestoreOptions(setOf(0), RestoreTarget.PRIVATE))
+                    settle()
+                    assertEquals(calendar.id, state.privateCalendars.single().id)
+                    assertEquals("Private notes", app.graph.privateCalendars.exportEvents(calendar.id).single().title)
+                }
+                restore()
                 assertEquals("Backup imported", state.message)
                 assertTrue(state.requestImportNotifications)
-                val copy = state.privateCalendars.single { it.id != calendar.id }
-                assertEquals("Private notes", app.graph.privateCalendars.exportEvents(copy.id).single().title)
+                restore()
+                assertEquals("Backup imported. Skipped 1 identical event.", state.message)
+                assertFalse(state.requestImportNotifications)
             }
         }
         assertTrue(providerTitles().isEmpty())
@@ -231,7 +258,7 @@ internal class CalendarTransferViewModelTest : CalendarViewModelFixture() {
         model.transfers.backupPassword(passphrase.toCharArray())
         settle()
         checkBackupCounts(1, 4, 1)
-        restoreAll(allEncrypted = false)
+        restoreAll(allEncrypted = false, mergeMatchingCalendars = false)
         assertEquals(Prompt.UNLOCK, state.prompt)
         model.authenticate(password)
         settle()

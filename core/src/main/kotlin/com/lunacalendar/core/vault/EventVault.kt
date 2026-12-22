@@ -13,6 +13,13 @@ import java.util.Collections
 
 class VaultAuthenticationException : GeneralSecurityException()
 
+data class VaultRestoreGroup(
+    val calendar: VaultCalendar?,
+    val events: List<Event>,
+    // Only a snapshot from the unlocked destination vault may select an existing calendar.
+    val existing: VaultCalendar? = null,
+)
+
 class EventVault(
     file: File,
     private val onCommit: ((List<Event>) -> Unit)? = null,
@@ -200,16 +207,24 @@ class EventVault(
     }.planAfterCommit(limit)
 
     // Restore every encrypted group in one write. IDs from the source file are never reused.
-    fun restoreAndPlanReminders(groups: List<Pair<VaultCalendar?, List<Event>>>, limit: Int): List<Long>? =
+    fun restoreAndPlanReminders(groups: List<VaultRestoreGroup>, limit: Int): List<Long>? =
         update { data ->
             var next = data.nextId
             var nextCalendar = data.nextCalendarId
             val calendars = data.calendars.toMutableList()
             val events = data.events.toMutableList()
-            for ((source, entries) in groups) {
-                val id = source?.let {
-                    calendars.add(it.copy(id = nextCalendar))
-                    nextCalendar.also { nextCalendar = Math.incrementExact(it) }
+            for ((source, entries, existing) in groups) {
+                val id = when {
+                    existing != null -> {
+                        require(source?.name == existing.name)
+                        check(existing in data.calendars)
+                        existing.id
+                    }
+                    source == null -> null
+                    else -> {
+                        calendars.add(source.copy(id = nextCalendar))
+                        nextCalendar.also { nextCalendar = Math.incrementExact(it) }
+                    }
                 }
                 for (event in entries) {
                     require(event.encrypted && event.importId == null && event.id == 0L)

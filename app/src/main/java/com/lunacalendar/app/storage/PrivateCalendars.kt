@@ -51,10 +51,13 @@ class PrivateCalendars(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Unsupported database version")
 
-    private fun SQLiteDatabase.calendarKey(id: Long): Array<String> {
+    private fun SQLiteDatabase.calendarKey(id: Long, expectedName: String? = null): Array<String> {
         require(id <= PRIVATE_CALENDAR_ID)
         val key = arrayOf((-id).toString())
-        rawQuery("SELECT 1 FROM calendars WHERE id=?", key).use { require(it.moveToFirst()) }
+        rawQuery("SELECT name FROM calendars WHERE id=?", key).use {
+            require(it.moveToFirst())
+            if (expectedName != null) check(it.getString(0) == expectedName)
+        }
         return key
     }
 
@@ -210,10 +213,13 @@ class PrivateCalendars(context: Context) :
     }
 
     @Synchronized
-    internal fun insertConvertedEvents(events: List<Event>): List<Event> = writableDatabase.transaction {
+    internal fun insertConvertedEvents(
+        events: List<Event>, expectedCalendar: DeviceCalendar? = null,
+    ): List<Event> = writableDatabase.transaction {
         require(events.isNotEmpty())
         val id = events.first().calendarId
-        calendarKey(id)
+        require(expectedCalendar == null || expectedCalendar.id == id)
+        calendarKey(id, expectedCalendar?.name)
         events.map { event ->
             require(event.id == 0L && event.calendarId == id)
             write(event)

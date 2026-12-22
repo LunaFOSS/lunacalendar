@@ -332,14 +332,30 @@ internal class CalendarTransfers(
                     graph.restoreCalendar(backup, options, prefs) { ticket == session }
                 }
                 setPreferences(result.preferences)
-                current = current.copy(requestImportNotifications = result.hasReminders,
-                    message = if (result.scheduled) "Backup imported" else "Imported. Could not schedule reminders.")
-            } catch (_: Exception) {
+                current = current.copy(requestImportNotifications = result.hasReminders, message = when {
+                    !result.scheduled -> "Imported. Could not schedule reminders."
+                    result.skippedEvents == 0 -> "Backup imported"
+                    result.skippedEvents == 1 -> "Backup imported. Skipped 1 identical event."
+                    else -> "Backup imported. Skipped ${result.skippedEvents} identical events."
+                })
+            } catch (error: Exception) {
                 ensureActive()
-                if (ticket == session) message("Could not import backup")
+                if (ticket == session) when (error) {
+                    is AmbiguousRestoreException -> {
+                        staged = backup
+                        message("Multiple calendars match. Rename one or turn off merging.")
+                    }
+                    is UnsupportedCalendarExportException -> {
+                        staged = backup
+                        message("Could not compare events. Try importing with merging off.")
+                    }
+                    else -> message("Could not import backup")
+                }
             } finally {
-                backup.clearFiles()
-                clear()
+                if (staged !== backup) {
+                    backup.clearFiles()
+                    if (ticket == session) clear()
+                }
                 current = current.copy(calendarBusy = false)
             }
         }

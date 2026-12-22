@@ -108,6 +108,15 @@ class SystemCalendars(context: Context) {
         }
     }
 
+    // A backup can be opened before the first schedule read after granting calendar access.
+    @Synchronized
+    internal fun calendarsWithDefault(): List<DeviceCalendar> {
+        val current = calendars()
+        if (current.any { it.writable && !it.imported }) return current
+        ensureCalendar()
+        return calendars()
+    }
+
     // Keep account calendars on a separate read path. Even an account marked
     // writable by Android must never become a save, export or merge target.
     internal fun accountCalendars(): List<DeviceCalendar> = query(
@@ -592,13 +601,54 @@ class SystemCalendars(context: Context) {
         }
     }
 
-    // Merging into an existing calendar must leave its unrelated rows alone, including
-    // duplicates and native exceptions that cannot be exported by Luna.
+    @Synchronized
+    internal fun insertRestoredEvents(
+        calendar: DeviceCalendar,
+        events: List<Event>,
+        onLocalReminders: (Map<String, List<Int>>) -> Unit,
+    ): List<Event> {
+        require(events.size in 1..MAX_BACKUP_EVENTS)
+        require(calendar.id > 0 && calendar.managed && calendar.writable && !calendar.isAccount)
+        val current = conversionSource(calendar.id)
+        check(current.managed && current.name == calendar.name && current.imported == calendar.imported)
+        val local = mutableMapOf<Int, List<Int>>()
+        val rows = events.mapIndexed { index, event ->
+            event.checkReminders(MAX_REMINDERS, minimum = if (event.allDay) -1439 else 0)
+            if (event.needsLocalReminders(current.maxReminders)) {
+                local[index] = event.reminders.toList()
+                event.copy(reminders = emptyList())
+            } else event
+        }
+        // Keep the provider snapshot for rollback. Local alarms use the assigned event IDs.
+        val saved = appendEvents(current, rows, current.assertWritable(matchManagedName = calendar.name))
+        try {
+            onLocalReminders(local.mapKeys { (index, _) -> saved[index].reminderKey })
+        } catch (failure: Exception) {
+            try {
+                undoConvertedEvents(saved)
+            } catch (cleanup: ProviderConversionUncertainException) {
+                cleanup.addSuppressed(failure)
+                throw cleanup
+            }
+            throw failure
+        }
+        return saved
+    }
+
     @Synchronized
     internal fun insertConvertedEvents(events: List<Event>): List<Event> {
         val id = events.first().calendarId
         require(id > 0)
         val calendar = conversionSource(id)
+        return appendEvents(calendar, events, calendar.assertWritable())
+    }
+
+    // Appending to an existing calendar must leave its unrelated rows alone, including
+    // duplicates and native exceptions that cannot be exported by Luna.
+    private fun appendEvents(
+        calendar: DeviceCalendar, events: List<Event>, guard: ContentProviderOperation,
+    ): List<Event> {
+        val id = calendar.id
         events.forEach { event ->
             require(event.calendarId == id && event.id == 0L && event.importId == null && event.editable)
             require(!event.needsLocalReminders(calendar.maxReminders))
@@ -610,7 +660,7 @@ class SystemCalendars(context: Context) {
         val inserted = mutableListOf<Long>()
         try {
             val saved = details.insertConverted(events) {
-                calendar.writeBatches(events, calendar.assertWritable()) { batch, drafts ->
+                calendar.writeBatches(events, guard) { batch, drafts ->
                     val ids = try {
                         val result = resolver.applyBatch(CalendarContract.AUTHORITY, batch)
                         drafts.keys.map { index -> ContentUris.parseId(checkNotNull(result[index].uri)) }
@@ -995,14 +1045,22 @@ class SystemCalendars(context: Context) {
 
     private fun DeviceCalendar.writeUri(uri: Uri) = if (managed) managedUri(uri) else uri
 
-    private fun DeviceCalendar.assertWritable() = ContentProviderOperation.newAssertQuery(writeUri(Calendars.CONTENT_URI))
-        .withSelection(
-            "${Calendars._ID} = ? AND $activeCalendar AND ${Calendars.CALENDAR_ACCESS_LEVEL} >= ?",
-            arrayOf(id.toString(), ACCOUNT_TYPE_LOCAL, Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
-        )
-        .withValue(Calendars._ID, id)
-        .withExpectedCount(1)
-        .build()
+    private fun DeviceCalendar.assertWritable(matchManagedName: String? = null) =
+        ContentProviderOperation.newAssertQuery(writeUri(Calendars.CONTENT_URI))
+            .withSelection(
+                "${Calendars._ID} = ? AND $activeCalendar AND ${Calendars.CALENDAR_ACCESS_LEVEL} >= ?",
+                arrayOf(id.toString(), ACCOUNT_TYPE_LOCAL, Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
+            )
+            .withValue(Calendars._ID, id)
+            .apply {
+                if (matchManagedName != null) {
+                    withValue(Calendars.ACCOUNT_NAME, account)
+                    withValue(Calendars.OWNER_ACCOUNT, account)
+                    withValue(Calendars.CALENDAR_DISPLAY_NAME, matchManagedName)
+                }
+            }
+            .withExpectedCount(1)
+            .build()
 
     private fun reminders(ids: Set<Long>): Map<Long, List<ProviderReminder>> {
         val result = mutableMapOf<Long, MutableList<ProviderReminder>>()

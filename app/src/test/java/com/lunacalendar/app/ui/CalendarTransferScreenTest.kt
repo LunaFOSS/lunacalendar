@@ -79,6 +79,7 @@ class CalendarTransferScreenTest {
             LunaTheme(state.preferences) { Surface { SettingsScreen(state, model, {}, {}, {}) } }
         }
         compose.onNodeWithText("Original").assertIsSelected()
+        compose.onNodeWithText("Merge matching calendars").assertIsOn().performClick().assertIsOff()
         compose.onNodeWithText("Include attachments").assertIsOn()
         compose.onNode(hasText("System") and isSelectable()).performClick()
         compose.onNodeWithText("Apps with calendar access", substring = true).assertIsDisplayed()
@@ -90,10 +91,12 @@ class CalendarTransferScreenTest {
         compose.onNodeWithText("Import without encryption?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNode(hasText("Encrypted") and isSelectable()).performClick()
-        compose.onNodeWithText("Adds encrypted copies", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Stores imported events in the encrypted vault.").assertIsDisplayed()
+        compose.onNodeWithText("Merge matching calendars").assertIsOff()
         compose.onNodeWithText("All calendars").performScrollTo().performClick()
         compose.onNodeWithText("Import").assertIsNotEnabled()
         compose.onNodeWithText("Work").performScrollTo().performClick()
+        compose.onNodeWithText("Merge matching calendars").assertDoesNotExist()
         compose.onNodeWithText("Import").assertIsEnabled()
     }
 

@@ -221,7 +221,8 @@ private fun <T> SourceSection(title: String, sources: List<Source<T>>, selected:
 @Composable
 private fun CheckRow(
     label: String, checked: Boolean, enabled: Boolean, color: Int? = null, storage: EventStorage? = null,
-    holiday: Boolean = false, partial: Boolean = false, end: @Composable () -> Unit = {}, update: (Boolean) -> Unit,
+    holiday: Boolean = false, partial: Boolean = false, detail: String? = null,
+    end: @Composable () -> Unit = {}, update: (Boolean) -> Unit,
 ) {
     val state = when {
         checked -> ToggleableState.On
@@ -239,6 +240,7 @@ private fun CheckRow(
             }
             Column(Modifier.weight(1f)) {
                 Text(label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (detail != null) StorageNote(detail)
                 if (storage != null) Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(if (holiday) Icons.Outlined.Celebration else storage.icon, null, Modifier.size(14.dp))
@@ -309,7 +311,7 @@ private fun RestoreScreen(
                         } + if (publishes) " Apps with calendar access can read system events." else ""
                         RestoreTarget.SYSTEM -> "Apps with calendar access can read all imported events."
                         RestoreTarget.PRIVATE -> "Stores all imported events in Luna Calendar without vault encryption."
-                        RestoreTarget.ENCRYPTED -> "Adds encrypted copies to the vault."
+                        RestoreTarget.ENCRYPTED -> "Stores imported events in the encrypted vault."
                     }, style = MaterialTheme.typography.bodyMedium,
                         color = if (reducesProtection) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     if (holidays) StorageNote(if (options.target == RestoreTarget.ORIGINAL)
@@ -317,6 +319,15 @@ private fun RestoreScreen(
                     else "Holidays become separate all-day events.")
                     if (publishes && !state.calendarAccess) {
                         TextButton(requestAccess, enabled = enabled) { Text("Allow calendar access") }
+                    }
+                }
+                if (selected.any { it.holidayCountry == null && options.target.destination(it.storage) == it.storage }) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    CheckRow("Merge matching calendars", options.mergeMatchingCalendars, enabled,
+                        detail = if (options.mergeMatchingCalendars)
+                            "Matches by name and storage. Keeps existing settings and skips identical events."
+                        else "Imports separate copies, including identical events.") {
+                        options = options.copy(mergeMatchingCalendars = it)
                     }
                 }
                 if (holidays && options.target == RestoreTarget.ORIGINAL) {

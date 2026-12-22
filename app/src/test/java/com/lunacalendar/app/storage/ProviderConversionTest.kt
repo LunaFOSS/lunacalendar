@@ -1,6 +1,7 @@
 package com.lunacalendar.app.storage
 
 import android.content.Context
+import android.content.OperationApplicationException
 import android.content.pm.ProviderInfo
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
@@ -55,6 +56,57 @@ class ProviderConversionTest {
         assertEquals(listOf(existing), calendars.conversionEvents(main))
         assertTrue(calendars.attachmentIds().isEmpty())
         assertArrayEquals("Agenda".toByteArray(), store.read(file))
+    }
+
+    @Test fun restoreUsesAssignedIdsForLocalAlertsAndReturnsOnlyProviderRemindersForUndo() {
+        val existing = calendars.save(item.copy(calendarId = main))
+        val target = calendars.calendars().single()
+        provider.db.execSQL("UPDATE calendars SET maxReminders=1 WHERE _id=$main")
+        val file = AttachmentStore(app).store("note", "text/plain", "Note".byteInputStream())
+        val timed = item.copy(calendarId = main, attachments = listOf(file))
+        val allDay = item.copy(calendarId = main, allDay = true, start = day.atStartOfDay(),
+            end = day.plusDays(1).atStartOfDay(), reminders = listOf(-540))
+        val native = item.copy(calendarId = main, title = "Native", reminders = listOf(30))
+        val local = mutableMapOf<String, List<Int>>()
+        provider.failAfterBatch = provider.batches.size + 1
+        val saved = calendars.insertRestoredEvents(target, listOf(timed, allDay, native)) { local.putAll(it) }
+
+        assertEquals(mapOf(saved[0].reminderKey to timed.reminders, saved[1].reminderKey to allDay.reminders), local)
+        assertEquals(listOf(timed.copy(reminders = emptyList()), allDay.copy(reminders = emptyList(), zoneId = "UTC"),
+            native), saved.map { it.copy(id = 0) })
+        assertEquals(saved, saved.map { calendars.event(it.id) })
+        assertEquals(listOf(main), calendars.calendars().map { it.id })
+        calendars.undoConvertedEvents(saved)
+        assertEquals(listOf(existing), calendars.conversionEvents(main))
+        assertTrue(calendars.attachmentIds().isEmpty())
+    }
+
+    @Test fun restoreChecksTheManagedCalendarNameAndOwnerInTheWriteBatch() {
+        val target = calendars.calendars().single()
+        val drafts = listOf(item.copy(calendarId = main))
+        provider.beforeBatch = { provider.db.execSQL("UPDATE calendars SET calendar_displayName='Other'") }
+        assertThrows(OperationApplicationException::class.java) {
+            calendars.insertRestoredEvents(target, drafts) { fail() }
+        }
+        val renamed = calendars.calendars().single()
+        provider.beforeBatch = { provider.db.execSQL("UPDATE calendars SET ownerAccount='Other'") }
+        assertThrows(OperationApplicationException::class.java) {
+            calendars.insertRestoredEvents(renamed, drafts) { fail() }
+        }
+        assertEquals(0, calendars.mergeEventCount(main))
+    }
+
+    @Test fun restoreRevertsOnlyNewRowsIfLocalReminderStorageFails() {
+        val id = calendars.importCalendar("Travel", -1, listOf(item))
+        val existing = calendars.conversionEvents(id)
+        val target = calendars.calendars().single { it.id == id }
+        val draft = item.copy(calendarId = id, allDay = true, start = day.atStartOfDay(),
+            end = day.plusDays(1).atStartOfDay(), reminders = listOf(-540, 1440))
+        val failure = assertThrows(IllegalStateException::class.java) {
+            calendars.insertRestoredEvents(target, listOf(draft)) { error("Reminder storage failed") }
+        }
+        assertEquals("Reminder storage failed", failure.message)
+        assertEquals(existing, calendars.conversionEvents(id))
     }
 
     @Test fun mergingIntoAPopulatedCalendarChecksOnlyNewRowsAndUndoesOnlyNewIds() {

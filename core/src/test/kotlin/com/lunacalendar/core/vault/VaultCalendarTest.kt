@@ -24,6 +24,44 @@ class VaultCalendarTest {
 
     private fun times(vararg hours: Long) = hours.map { start.plusHours(it).toInstant(ZoneOffset.UTC).toEpochMilli() }
 
+    @Test fun `restore keeps destination rules and ignores backup calendar ids`() {
+        val hidden = calendar.copy(visible = false, timedReminders = listOf(30))
+        vault.importCalendarAndPlanReminders(hidden, listOf(entry(0)), 10)
+        val existing = vault.calendars().single()
+        val groups = listOf(
+            VaultRestoreGroup(calendar.copy(id = 42), listOf(entry(1)), existing),
+            VaultRestoreGroup(calendar.copy(name = "Other", id = existing.id), listOf(entry(2))),
+            VaultRestoreGroup(null, listOf(entry(3))),
+        )
+        assertEquals(times(2, 3), vault.restoreAndPlanReminders(groups, 10))
+        vault.lock()
+        vault.unlock(password)
+        val created = vault.calendars().single { it.name == "Other" }
+        assertNotEquals(existing.id, created.id)
+        assertEquals(listOf(existing, created), vault.calendars())
+        assertEquals(listOf(existing.id, existing.id, created.id, null), vault.events().map { it.importId })
+    }
+
+    @Test fun `restore aborts all groups if an existing destination changed or is missing`() {
+        vault.importCalendarAndPlanReminders(calendar, listOf(entry(0)), 10)
+        val existing = vault.calendars().single()
+        val first = VaultRestoreGroup(calendar, listOf(entry(1)))
+        val before = file.readBytes()
+        for (invalid in listOf(existing.copy(visible = false), existing.copy(id = existing.id + 1))) {
+            assertThrows(IllegalStateException::class.java) {
+                vault.restoreAndPlanReminders(listOf(first, VaultRestoreGroup(calendar, listOf(entry(2)), invalid)), 10)
+            }
+        }
+        for (source in listOf(null, calendar.copy(name = "Different"))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                vault.restoreAndPlanReminders(listOf(VaultRestoreGroup(source, listOf(entry(3)), existing)), 10)
+            }
+        }
+        assertArrayEquals(before, file.readBytes())
+        assertEquals(listOf(existing), vault.calendars())
+        assertEquals(times(0), vault.reminderTimes(10))
+    }
+
     @Test fun `cross storage inserts and undoes only its own records in one revision`() {
         val commits = mutableListOf<List<Event>>()
         val store = EventVault(file) { commits.add(it) }
