@@ -3,7 +3,6 @@ package com.lunacalendar.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material3.*
@@ -67,14 +66,15 @@ internal fun HolidayEditor(
             SettingsHeader("Holiday", busy, ::close) {
                 FilledTonalButton({ save(draft) }, enabled = !busy && changed) { Text("Save") }
             }
-            Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(scroll).padding(16.dp)) {
+            SettingsForm(scroll, spacing = 0.dp, primary = {
+                Text(draft.title, style = MaterialTheme.typography.titleLarge)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(draft.title, style = MaterialTheme.typography.titleLarge)
                         Text(draft.firstDay.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
                             Modifier.padding(top = 4.dp, bottom = 6.dp), style = MaterialTheme.typography.bodyMedium)
                         val region = state.preferences.holidays.find { it.key == draft.holidayKey }?.name
-                        StorageNote((listOfNotNull(region) + draft.categories).joinToString(" · "))
+                        val labels = listOfNotNull(region) + draft.categories
+                        if (labels.isNotEmpty()) StorageNote(labels.joinToString(" · "))
                     }
                     TextButton({ confirmation = HolidayConfirmation.EXPORT }, enabled = !busy) {
                         Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp))
@@ -106,6 +106,7 @@ internal fun HolidayEditor(
                     ReminderRows(draft.reminders, true, !busy, onSelect = { picker = NotificationEdit(true, it) },
                         onRemove = { overrideReminders(draft.reminders - it) })
                 }
+            }, secondary = {
                 EventDetails(sections, draft, true, !busy, busy, {}, onDocument, model::draft)
                 Spacer(Modifier.height(12.dp))
                 StorageNote("Details apply only to this date and are stored unencrypted on this device.")
@@ -114,7 +115,7 @@ internal fun HolidayEditor(
                         Text("Clear personal details", color = MaterialTheme.colorScheme.error)
                     }
                 }
-            }
+            })
         }
         confirmation?.let { action ->
             val title = when (action) {

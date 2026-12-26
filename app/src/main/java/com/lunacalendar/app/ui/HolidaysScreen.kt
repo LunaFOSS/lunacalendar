@@ -3,12 +3,11 @@ package com.lunacalendar.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Celebration
@@ -61,7 +60,7 @@ internal fun HolidaysScreen(
         } catch (_: Exception) { emptyList() }
     }
     var query by remember { mutableStateOf("") }
-    val list = rememberLazyListState()
+    val list = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<HolidayChoice?>(null) }
     val edit = editing
@@ -114,9 +113,7 @@ internal fun HolidaysScreen(
     }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        SettingsHeader("Holidays", false, onBack) {
-            StorageNote("$HOLIDAY_FIRST_YEAR–$HOLIDAY_LAST_YEAR")
-        }
+        HolidayRegionsHeader(query, all.isNotEmpty(), ::search, onBack)
         if (regions == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             return@Column
@@ -126,61 +123,79 @@ internal fun HolidaysScreen(
             TextButton({ attempt++ }) { Text("Retry") }
             return@Column
         }
-        Column(Modifier.widthIn(max = 620.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-            OutlinedTextField(query, ::search, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
-                singleLine = true, label = { Text("Country or region") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton({ search("") }) { Icon(Icons.Outlined.Close, "Clear search") }
-                })
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
-                if (selected.isNotEmpty()) item { HolidayHeading("Calendars") }
-                items(selected, key = { it.key }) { calendar ->
-                    val region = byKey[calendar.key]
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(calendar.visible, { visible ->
-                            val updated = calendar.copy(visible = visible)
-                            if (updated.visible && updated.hasReminders) requestNotifications()
-                            onChange(calendars.map { if (it == calendar) updated else it })
-                        }, Modifier.semantics { contentDescription = "Show ${calendar.name}" })
-                        Row(Modifier.weight(1f).heightIn(min = 56.dp).clickable {
-                            if (region == null) unavailable = calendar else {
-                                val options = (available[region.countryCode].orEmpty() + region).sortedBy { it.subdivisionName }
-                                editing = HolidayChoice(options, region, calendar)
-                            }
-                        }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Swatch(calendar.color)
-                            Column(Modifier.weight(1f)) {
-                                Text(calendar.name)
-                                val summary = if (region == null) "Unavailable" else
-                                    calendar.categories.joinToString(" · ", transform = ::holidayCategoryLabel)
-                                Text(summary,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsGrid(Modifier.fillMaxSize(), state = list,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            if (selected.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { HolidayHeading("Calendars") }
+            items(selected, key = { it.key }) { calendar ->
+                val region = byKey[calendar.key]
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(calendar.visible, { visible ->
+                        val updated = calendar.copy(visible = visible)
+                        if (updated.visible && updated.hasReminders) requestNotifications()
+                        onChange(calendars.map { if (it == calendar) updated else it })
+                    }, Modifier.semantics { contentDescription = "Show ${calendar.name}" })
+                    Row(Modifier.weight(1f).heightIn(min = 56.dp).clickable {
+                        if (region == null) unavailable = calendar else {
+                            val options = (available[region.countryCode].orEmpty() + region).sortedBy { it.subdivisionName }
+                            editing = HolidayChoice(options, region, calendar)
                         }
+                    }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Swatch(calendar.color)
+                        Column(Modifier.weight(1f)) {
+                            Text(calendar.name)
+                            val summary = if (region == null) "Unavailable" else
+                                calendar.categories.joinToString(" · ", transform = ::holidayCategoryLabel)
+                            Text(summary,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (calendars.size >= MAX_HOLIDAY_CALENDARS) item {
-                    Text("Limit of $MAX_HOLIDAY_CALENDARS holiday calendars", Modifier.padding(12.dp))
-                } else if (rows.isNotEmpty()) {
-                    item { HolidayHeading("Add calendar") }
-                    items(rows, key = { it.key }) { region ->
-                        val options = available.getValue(region.countryCode)
-                        val pickRegion = term.isEmpty() && region.subdivisionName != null && options.size > 1
-                        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable {
-                            editing = HolidayChoice(options, region.takeUnless { pickRegion })
-                        }.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(if (pickRegion) region.countryName else region.name, Modifier.weight(1f))
-                            StorageNote(if (pickRegion) "Regions" else region.countryCode)
-                            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else if (selected.isEmpty()) item { Text("No matches", Modifier.padding(16.dp)) }
             }
+            if (calendars.size >= MAX_HOLIDAY_CALENDARS) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Limit of $MAX_HOLIDAY_CALENDARS holiday calendars", Modifier.padding(12.dp))
+            } else if (rows.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { HolidayHeading("Add calendar") }
+                items(rows, key = { it.key }) { region ->
+                    val options = available.getValue(region.countryCode)
+                    val pickRegion = term.isEmpty() && region.subdivisionName != null && options.size > 1
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable {
+                        editing = HolidayChoice(options, region.takeUnless { pickRegion })
+                    }.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (pickRegion) region.countryName else region.name, Modifier.weight(1f))
+                        StorageNote(if (pickRegion) "Regions" else region.countryCode)
+                        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else if (selected.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("No matches", Modifier.padding(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HolidayRegionsHeader(query: String, loaded: Boolean, search: (String) -> Unit, back: () -> Unit) {
+    val field: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedTextField(query, search, modifier, singleLine = true, label = { Text("Country or region") },
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton({ search("") }) { Icon(Icons.Outlined.Close, "Clear search") }
+            })
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = useSettingsColumns()
+        val searchWidth = minOf(maxWidth / 2, 460.dp)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            SettingsHeader("Holidays", false, back) {
+                if (loaded && wide) field(Modifier.width(searchWidth).padding(end = 16.dp, bottom = 6.dp))
+                StorageNote("$HOLIDAY_FIRST_YEAR–$HOLIDAY_LAST_YEAR")
+            }
+            if (loaded && !wide) field(Modifier.widthIn(max = 620.dp).fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp))
         }
     }
 }
@@ -261,8 +276,7 @@ private fun HolidayOptions(
                 Text(if (saved == null) "Add" else "Save")
             }
         }
-        Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsForm(scroll, primary = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Outlined.Celebration, null, tint = MaterialTheme.colorScheme.primary)
                 Text(options.first().countryName, style = MaterialTheme.typography.titleLarge)
@@ -318,6 +332,7 @@ private fun HolidayOptions(
                     Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }, secondary = {
             Section("Appearance") {
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { pickingColor = true }
                     .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +361,7 @@ private fun HolidayOptions(
             if (saved != null) TextButton({ removing = true }) {
                 Text("Remove calendar", color = MaterialTheme.colorScheme.error)
             }
-        }
+        })
     }
     if (removing && saved != null) ConfirmHolidayRemoval(saved, { removing = false }) { save(null) }
 }

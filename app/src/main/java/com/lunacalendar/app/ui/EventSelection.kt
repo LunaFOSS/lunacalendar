@@ -2,8 +2,8 @@ package com.lunacalendar.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,31 +33,30 @@ internal fun EventSelection(
         SettingsHeader("Events", false, close) {
             FilledTonalButton({ apply(excluded) }) { Text("Done") }
         }
-        Column(Modifier.widthIn(max = 620.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-            if (items.size > 6) OutlinedTextField(search, { search = it.take(180) },
-                Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("Search events") }, singleLine = true)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("$selected of ${items.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                TextButton({ excluded = excluded - matches.map { it.index }.toSet() }) { Text("All") }
-                TextButton({ excluded = excluded + matches.map { it.index } }) { Text("None") }
-            }
-            LazyColumn(Modifier.weight(1f)) {
-                items(matches, key = { it.index }) { item ->
-                    val checked = item.index !in excluded
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, role = Role.Checkbox) {
-                        excluded = if (it) excluded - item.index else excluded + item.index
-                    }.padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Checkbox(checked, null)
-                        Column(Modifier.weight(1f)) {
-                            Text(item.title.ifBlank { "Untitled" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(item.date.format(date), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+        SelectionToolbar(search = if (items.size <= 6) null else ({
+            OutlinedTextField(search, { search = it.take(180) }, Modifier.fillMaxWidth(),
+                label = { Text("Search events") }, singleLine = true)
+        })) {
+            Text("$selected of ${items.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            TextButton({ excluded = excluded - matches.map { it.index }.toSet() }) { Text("All") }
+            TextButton({ excluded = excluded + matches.map { it.index } }) { Text("None") }
+        }
+        SettingsGrid(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp)) {
+            items(matches, key = { it.index }) { item ->
+                val checked = item.index !in excluded
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, role = Role.Checkbox) {
+                    excluded = if (it) excluded - item.index else excluded + item.index
+                }.padding(vertical = 6.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Checkbox(checked, null)
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title.ifBlank { "Untitled" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(item.date.format(date), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (matches.isEmpty()) item { Text("No matches", Modifier.padding(12.dp)) }
             }
+            if (matches.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("No matches", Modifier.padding(12.dp)) }
         }
     }
 }

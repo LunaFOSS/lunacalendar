@@ -7,12 +7,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.lunacalendar.app.model.*
+import com.lunacalendar.core.Event
 import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
@@ -56,6 +58,50 @@ class HolidaysScreenTest {
                         requestNotifications = { permissions++ }) { saved = it }
                 }
             }
+        }
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w812dp-h375dp-land-mdpi")
+    fun landscapeHolidayShowsRemindersBesidePersonalDetails() {
+        val model = CalendarViewModel(RuntimeEnvironment.getApplication())
+        val start = LocalDate.of(2027, 12, 25).atStartOfDay()
+        val holiday = Event(1, -1, "Christmas Day", start, start.plusDays(1), allDay = true, holidayKey = "US",
+            categories = listOf("Public"))
+        val state = CalendarState(editor = Editor(holiday), preferences = Preferences(holidays = listOf(HolidayCalendar("US", us.name))))
+        var attached = false
+        compose.setContent {
+            LunaTheme(state.preferences) {
+                Surface { HolidayEditor(state, model, { attached = true }, {}, {}) }
+            }
+        }
+        val reminders = compose.onNodeWithText("Add notification").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val details = compose.onNodeWithText("Location & URL").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(details.left > reminders.right)
+        compose.onNodeWithText("Attach file").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(attached) }
+        compose.onNodeWithText("Export .ics").performClick()
+        compose.onNodeWithText("Export saved holiday?").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w812dp-h375dp-land-mdpi")
+    fun landscapeRegionOptionsAndIndividualDatesShareAvailableWidth() {
+        render()
+        fun bounds(label: String) = compose.onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val heading = bounds("Holidays")
+        val search = compose.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        assertTrue(heading.top < search.bottom && search.top < heading.bottom)
+        assertTrue(bounds("Australia").left > bounds("United States").right)
+        compose.onNodeWithText("United States").performClick()
+        assertTrue(bounds("Notifications").left > bounds("Categories").right)
+        compose.onNodeWithText("Choose holidays").performScrollTo().performClick()
+        assertTrue(bounds(observed.title).left > bounds(christmas.title).right)
+        compose.onNodeWithContentDescription("Show dates for Christmas Day").performClick()
+        assertTrue(bounds("Dec 25, 2026").left > bounds("Dec 25, 2025").right)
+        compose.onNodeWithText("Dec 25, 2026").performClick().assertIsOff()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Add").performClick()
+        compose.runOnIdle {
+            assertEquals(setOf(holidayDateKey(christmas.dates[1], christmas.key)), saved.single().hiddenDates)
         }
     }
 

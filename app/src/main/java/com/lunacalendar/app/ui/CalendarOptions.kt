@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -101,8 +100,7 @@ internal fun CalendarOptions(
                 Text(if (imported != null) "Import" else "Save")
             }
         }
-        Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SettingsForm(scroll, spacing = 14.dp, singlePadding = 20.dp, primary = {
             if (canRename) {
                 OutlinedTextField(options.name, {
                     if (it.length <= 120 && it.none(Char::isISOControl)) onChange(options.copy(name = it))
@@ -160,29 +158,36 @@ internal fun CalendarOptions(
                     }
                 }
             }
-            Section("Appearance") {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(!busy) { color = true }
-                    .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Color", Modifier.weight(1f))
-                    Swatch(rule.color ?: base)
-                }
-            }
-            if (calendar?.writable != false) {
+            if (canRename) CalendarAppearance(rule.color ?: base, busy) { color = true }
+        }, secondary = {
+            if (!canRename) CalendarAppearance(rule.color ?: base, busy) { color = true }
+            else {
                 DefaultNotifications(rule, busy, { notification = it }, ::update)
                 StorageNote(options.storage.notificationNote)
             }
             if (onMerge != null || calendar?.imported == true) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     if (onMerge != null) TextButton(onMerge, enabled = !busy) { Text("Merge into…") }
                     if (calendar?.imported == true) TextButton({ remove = true }, enabled = !busy) {
                         Text("Remove calendar", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-        }
+        })
     }
     if (remove) AlertDialog(onDismissRequest = { remove = false }, title = { Text("Remove calendar?") },
         text = { Text("This deletes the ${options.storage.label} calendar and all its events from this device.") },
         confirmButton = { TextButton({ remove = false; onRemove() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ remove = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun CalendarAppearance(color: Int, busy: Boolean, select: () -> Unit) {
+    Section("Appearance") {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(!busy, onClick = select)
+            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Color", Modifier.weight(1f))
+            Swatch(color)
+        }
+    }
 }

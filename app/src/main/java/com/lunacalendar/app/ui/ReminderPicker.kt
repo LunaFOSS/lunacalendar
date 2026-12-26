@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
@@ -246,8 +245,7 @@ internal fun ReminderPicker(
                 if (result == times.sorted()) onClose() else onConfirm(result)
             }, enabled = canFinish) { Text("Done") }
         }
-        Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsForm(scroll, primary = {
             if (storage != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StorageIcon(storage)
@@ -269,6 +267,7 @@ internal fun ReminderPicker(
                     }
                 }
             }
+        }, secondary = {
             Section("Custom") {
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically,
@@ -329,6 +328,6 @@ internal fun ReminderPicker(
                     }, onRemove = ::remove, showAdd = false)
                 }
             }
-        }
+        })
     }
 }

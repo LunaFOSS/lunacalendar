@@ -85,7 +85,7 @@ internal fun CustomThemeEditor(prefs: Preferences, update: (CustomTheme) -> Unit
         val context = LocalContext.current
         val close = { editing = null }
         Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.widthIn(max = 452.dp).fillMaxWidth().padding(16.dp), shape = MaterialTheme.shapes.extraLarge) {
+            Surface(Modifier.widthIn(max = 876.dp).fillMaxWidth().padding(16.dp), shape = MaterialTheme.shapes.extraLarge) {
                 EventColorPicker(field.requested(theme) ?: field.displayed(colors),
                     onApply = { update(field.change(theme, it)); close() },
                     onDismiss = close, title = field.label,

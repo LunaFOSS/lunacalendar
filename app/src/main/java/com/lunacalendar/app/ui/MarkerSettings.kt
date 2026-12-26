@@ -1,18 +1,19 @@
 package com.lunacalendar.app.ui
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,33 +44,42 @@ internal fun MarkerSettings(markers: EventMarkers, back: () -> Unit, update: (Ev
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         SettingsHeader("Event markers", false, back)
-        Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsForm(primary = {
             MarkerPreview(markers)
-            MarkerControls(markers, update)
+            MarkerDefaults(markers, update)
+        }, secondary = {
+            MarkerOverrides(markers, update)
             StorageNote("Widgets follow these settings unless customized. Hiding a marker leaves the event visible.")
+        })
+    }
+}
+
+@Composable
+internal fun MarkerDefaults(markers: EventMarkers, update: (EventMarkers) -> Unit) {
+    Section("Default style") {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val paired = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                maxWidth >= 296.dp * LocalDensity.current.fontScale
+            FlowRow(Modifier.fillMaxWidth().selectableGroup()) {
+                for (style in MarkerStyle.entries) {
+                    val checked = markers.defaultStyle == style
+                    Row(Modifier.fillMaxWidth(if (paired) .5f else 1f).heightIn(min = 48.dp)
+                        .selectable(checked, role = Role.RadioButton) {
+                            if (!checked) update(markers.copy(defaultStyle = style))
+                        }.padding(horizontal = if (paired) 10.dp else 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (paired) 8.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(checked, null)
+                        Text(style.label)
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun MarkerControls(markers: EventMarkers, update: (EventMarkers) -> Unit) {
-    Section("Default style") {
-        Column(Modifier.selectableGroup()) {
-            for (style in MarkerStyle.entries) {
-                val checked = markers.defaultStyle == style
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .selectable(checked, role = Role.RadioButton) {
-                        if (!checked) update(markers.copy(defaultStyle = style))
-                    }.padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(checked, null)
-                    Text(style.label)
-                }
-            }
-        }
-    }
+internal fun MarkerOverrides(markers: EventMarkers, update: (EventMarkers) -> Unit) {
     Section("By event type") {
         val styles = listOf(null) + MarkerStyle.entries
         val name = { style: MarkerStyle? -> style?.label ?: "Use default" }

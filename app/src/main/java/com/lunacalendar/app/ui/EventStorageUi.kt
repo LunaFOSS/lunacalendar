@@ -2,8 +2,6 @@ package com.lunacalendar.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Lock
@@ -77,8 +75,7 @@ internal fun StorageHelp(back: () -> Unit) {
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         SettingsHeader("Event storage", false, back)
-        Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsSections {
             Section("Access") {
                 for (storage in EventStorage.entries) {
                     if (storage != EventStorage.SYSTEM) HorizontalDivider(Modifier.padding(horizontal = 16.dp))

@@ -52,8 +52,8 @@ internal fun MergeCalendars(
         SettingsHeader("Merge calendars", false, back) {
             FilledTonalButton({ confirm = true }, enabled = count > 0 && into != null && !state.loading) { Text("Merge") }
         }
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val showDestinations = from != null && count > 0 && destinations.isNotEmpty()
+        SettingsForm(allowSplit = showDestinations, maxSingleWidth = 560.dp, primary = {
             Section("From") {
                 Box {
                     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable { menu = true }
@@ -84,25 +84,24 @@ internal fun MergeCalendars(
                     }
                 }
             }
-            if (from != null && count > 0) {
-                if (destinations.isNotEmpty()) Section("Into") {
-                    for (item in destinations) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
-                            .selectable(item == into, role = Role.RadioButton) { target = item.source }
-                            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            RadioButton(item == into, null)
-                            CalendarIdentity(item.name, item.color, item.source.storage, !item.visible)
-                        }
-                    }
+            if (from?.removable == true && count > 0) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(remove, role = Role.Checkbox) { select(selection.copy(keepSource = !it)) }
+                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Checkbox(remove, null)
+                    Text("Remove the empty source calendar")
                 }
-                if (from.removable) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(remove, role = Role.Checkbox) { select(selection.copy(keepSource = !it)) }
-                        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            }
+        }, secondary = {
+            if (showDestinations) Section("Into") {
+                for (item in destinations) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                        .selectable(item == into, role = Role.RadioButton) { target = item.source }
+                        .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Checkbox(remove, null)
-                        Text("Remove the empty source calendar")
+                        RadioButton(item == into, null)
+                        CalendarIdentity(item.name, item.color, item.source.storage, !item.visible)
                     }
                 }
             }
@@ -112,7 +111,7 @@ internal fun MergeCalendars(
                 Text(if (state.vaultExists) "Unlock encrypted calendars" else "Set up encrypted storage")
             }
             if (!state.calendarAccess) TextButton(requestAccess) { Text("Allow calendar access") }
-        }
+        })
     }
     if (confirm && from != null && into != null && count > 0) {
         val request = CalendarMerge(from.source, into.source, remove, count)

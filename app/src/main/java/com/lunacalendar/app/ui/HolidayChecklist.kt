@@ -2,9 +2,9 @@ package com.lunacalendar.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.material.icons.Icons
@@ -101,50 +101,56 @@ internal fun HolidayChecklist(
                 }
                 val shown = counts.values.sum()
                 val total = rows.sumOf { it.dates.size }
-                val scroll = rememberLazyListState()
+                val scroll = rememberLazyGridState()
                 LaunchedEffect(query, category) { scroll.scrollToItem(0) }
                 var expanded by remember(query, category) { mutableStateOf<String?>(null) }
                 val format = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
-                Column(Modifier.widthIn(max = 620.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 10.dp),
+                SelectionToolbar(search = {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text("Search holidays") },
                         leadingIcon = { Icon(Icons.Outlined.Search, null) },
                         trailingIcon = {
                             if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, "Clear search") }
                         })
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (categories.size > 1) {
-                            Options(category, listOf<String?>(null) + categories,
-                                { it?.let(::holidayCategoryLabel) ?: "All categories" }, Modifier.weight(1f)) {
-                                category = it
-                            }
-                        } else Box(Modifier.weight(1f)) { StorageNote("$shown of $total dates") }
-                        TextButton({ selection = selection.set(rows, true) }, enabled = shown < total,
-                            contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Select all") }
-                        TextButton({ selection = selection.set(rows, false) }, enabled = shown > 0,
-                            contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Deselect all") }
+                }) {
+                    if (categories.size > 1) {
+                        Options(category, listOf<String?>(null) + categories,
+                            { it?.let(::holidayCategoryLabel) ?: "All categories" }, Modifier.weight(1f)) {
+                            category = it
+                        }
+                    } else Box(Modifier.weight(1f)) { StorageNote("$shown of $total dates") }
+                    TextButton({ selection = selection.set(rows, true) }, enabled = shown < total,
+                        contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Select all") }
+                    TextButton({ selection = selection.set(rows, false) }, enabled = shown > 0,
+                        contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Deselect all") }
+                }
+                SettingsGrid(Modifier.fillMaxSize(), state = scroll,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                    if (rows.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text("No matches", Modifier.padding(16.dp))
                     }
-                    if (rows.isEmpty()) Text("No matches", Modifier.padding(16.dp))
-                    LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 16.dp)) {
-                        for (row in rows) {
-                            val open = row.key == expanded
-                            item(key = "title:${row.key}") {
-                                HolidayCheckRow(row, counts.getValue(row.key), open, format,
-                                    showCategory = category == null && categories.size > 1,
-                                    expand = { expanded = if (open) null else row.key },
-                                    toggle = { selection = selection.set(listOf(row), it) })
-                            }
-                            if (open) items(row.dates, key = { holidayDateKey(it, row.key) }) { date ->
-                                val checked = selection.visible(row.key, date)
-                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .toggleable(checked, role = Role.Checkbox) {
-                                        selection = selection.setDate(row, date, it)
-                                    }.padding(start = 40.dp, end = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Checkbox(checked, null)
-                                    Text(date.format(format))
-                                }
+                    for (row in rows) {
+                        val open = row.key == expanded
+                        item(key = "title:${row.key}", span = { GridItemSpan(if (open) maxLineSpan else 1) }) {
+                            HolidayCheckRow(row, counts.getValue(row.key), open, format,
+                                showCategory = category == null && categories.size > 1,
+                                expand = { expanded = if (open) null else row.key },
+                                toggle = { selection = selection.set(listOf(row), it) })
+                        }
+                        if (open) itemsIndexed(row.dates, key = { _, date -> holidayDateKey(date, row.key) },
+                            span = { index, _ ->
+                                // Keep the next holiday on its own line after an odd number of dates.
+                                GridItemSpan(if (index == row.dates.lastIndex && index % 2 == 0) maxLineSpan else 1)
+                            }) { _, date ->
+                            val checked = selection.visible(row.key, date)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(checked, role = Role.Checkbox) {
+                                    selection = selection.setDate(row, date, it)
+                                }.padding(start = 40.dp, end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Checkbox(checked, null)
+                                Text(date.format(format))
                             }
                         }
                     }

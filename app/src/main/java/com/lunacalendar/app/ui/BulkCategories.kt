@@ -3,8 +3,8 @@ package com.lunacalendar.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -120,54 +120,62 @@ private fun CategoryForm(
         SettingsHeader("Edit categories", busy, back, calendar.source.encrypted) {
             FilledTonalButton({ confirm = true }, enabled = !busy && changed > 0) { Text("Apply") }
         }
-        LazyColumn(Modifier.widthIn(max = 620.dp).fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (!calendar.source.encrypted) StorageIcon(calendar.source.storage)
-                    Text(calendar.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(data.events.size.eventCount(), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (actions.size > 1) {
-                    Spacer(Modifier.height(8.dp))
-                    InlineChoices(actions, action, { it.label() }, !busy) { action = it }
-                }
-                if (!rename && data.counts.size > 1) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(!busy) { choosingScope = true },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Apply to", Modifier.weight(1f))
-                        val scope = matching
-                        val target = when {
-                            scope == null -> "All events"
-                            scope.isEmpty() -> "No events"
-                            else -> scope.joinToString { it.ifEmpty { "Uncategorized" } }
+        val fields = canAdd || rename || data.names.size > 8
+        SettingsGrid(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+            item(span = { GridItemSpan(if (fields) 1 else maxLineSpan) }) {
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (!calendar.source.encrypted) StorageIcon(calendar.source.storage)
+                        Text(calendar.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(data.events.size.eventCount(), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (actions.size > 1) {
+                        Spacer(Modifier.height(8.dp))
+                        InlineChoices(actions, action, { it.label() }, !busy) { action = it }
+                    }
+                    if (!rename && data.counts.size > 1) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(!busy) { choosingScope = true },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Apply to", Modifier.weight(1f))
+                            val scope = matching
+                            val target = when {
+                                scope == null -> "All events"
+                                scope.isEmpty() -> "No events"
+                                else -> scope.joinToString { it.ifEmpty { "Uncategorized" } }
+                            }
+                            Text(target, Modifier.widthIn(max = 200.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp))
                         }
-                        Text(target, Modifier.widthIn(max = 200.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.primary)
-                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp))
                     }
                 }
-                if (canAdd || rename) {
-                    OutlinedTextField(name, {
-                        if (it.length <= 120 && it.none(Char::isISOControl)) name = it
-                    }, Modifier.fillMaxWidth().padding(vertical = 8.dp), enabled = !busy, singleLine = true,
-                        label = { Text(if (rename) "Rename to" else "New category") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = if (canAdd) KeyboardActions(onDone = { addLabel() }) else KeyboardActions.Default,
-                        trailingIcon = if (!canAdd) null else ({
-                            IconButton({ addLabel() }, enabled = !busy && pending.isNotEmpty()) {
-                                Icon(Icons.Outlined.Add, "Add category")
-                            }
-                        }))
+            }
+            if (fields) item {
+                Column {
+                    if (canAdd || rename) {
+                        OutlinedTextField(name, {
+                            if (it.length <= 120 && it.none(Char::isISOControl)) name = it
+                        }, Modifier.fillMaxWidth().padding(vertical = 8.dp), enabled = !busy, singleLine = true,
+                            label = { Text(if (rename) "Rename to" else "New category") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = if (canAdd) KeyboardActions(onDone = { addLabel() }) else KeyboardActions.Default,
+                            trailingIcon = if (!canAdd) null else ({
+                                IconButton({ addLabel() }, enabled = !busy && pending.isNotEmpty()) {
+                                    Icon(Icons.Outlined.Add, "Add category")
+                                }
+                            }))
+                    }
+                    if (data.names.size > 8) {
+                        OutlinedTextField(search, { search = it.take(120) }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            enabled = !busy, label = { Text("Search categories") }, singleLine = true)
+                    }
                 }
-                if (data.names.size > 8) {
-                    OutlinedTextField(search, { search = it.take(120) }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        enabled = !busy, label = { Text("Search categories") }, singleLine = true)
-                }
-                if (names.isNotEmpty()) {
+            }
+            if (names.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (rename) "Current name" else "Categories", Modifier.weight(1f),
                             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

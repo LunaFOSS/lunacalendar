@@ -2,8 +2,8 @@ package com.lunacalendar.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -151,23 +151,23 @@ internal fun SkippedEvents(
             else Text(if (matches.size == entries.size) "${entries.size}" else "${matches.size} of ${entries.size}",
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Column(Modifier.widthIn(max = 620.dp).fillMaxSize().padding(horizontal = 20.dp)) {
-            if (entries.size > 6) OutlinedTextField(search, { expanded = null; search = it.take(180) },
-                Modifier.fillMaxWidth().padding(top = 12.dp), label = { Text("Search skipped events") }, singleLine = true)
+        SelectionToolbar(search = if (entries.size <= 6) null else ({
+            OutlinedTextField(search, { expanded = null; search = it.take(180) }, Modifier.fillMaxWidth(),
+                label = { Text("Search skipped events") }, singleLine = true)
+        })) {
             if (partials.isNotEmpty()) {
-                val visible = remember(matches) { matches.mapNotNull { it.position.takeIf(partials::containsKey) }.toSet() }
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Include partial events (${selected.size})", Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall)
-                    if (partials.size > 1) {
-                        TextButton({ selected = selected + visible }, enabled = visible.isNotEmpty()) { Text("All") }
-                        TextButton({ selected = selected - visible }, enabled = visible.isNotEmpty()) { Text("None") }
-                    }
+                Text("Include partial events (${selected.size})", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (partials.size > 1) {
+                    val visible = remember(matches) { matches.mapNotNull { it.position.takeIf(partials::containsKey) }.toSet() }
+                    TextButton({ selected = selected + visible }, enabled = visible.isNotEmpty()) { Text("All") }
+                    TextButton({ selected = selected - visible }, enabled = visible.isNotEmpty()) { Text("None") }
                 }
             }
-            LazyColumn(Modifier.weight(1f)) {
-                itemsIndexed(matches, key = { _, item -> item.position }) { index, item ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        SettingsGrid(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp)) {
+            items(matches, key = { it.position }, span = { GridItemSpan(if (expanded == it.position) maxLineSpan else 1) }) { item ->
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     val candidate = partials[item.position]
                     val checked = item.position in selected
                     val toggle = if (candidate == null) Modifier else Modifier.toggleable(checked, role = Role.Checkbox) {
@@ -200,7 +200,9 @@ internal fun SkippedEvents(
                         if (open) EventDetails(details, date)
                     }
                 }
-                if (matches.isEmpty()) item { Text("No matches", Modifier.padding(vertical = 12.dp)) }
+            }
+            if (matches.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("No matches", Modifier.padding(vertical = 12.dp))
             }
         }
     }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.triStateToggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Lock
@@ -25,7 +24,10 @@ import com.lunacalendar.app.model.CalendarState
 import com.lunacalendar.app.model.EventMarkers
 import com.lunacalendar.app.storage.DeviceCalendar
 import com.lunacalendar.app.ui.InlineChoices
-import com.lunacalendar.app.ui.MarkerControls
+import com.lunacalendar.app.ui.MarkerDefaults
+import com.lunacalendar.app.ui.MarkerOverrides
+import com.lunacalendar.app.ui.SettingsForm
+import com.lunacalendar.app.ui.SettingsSections
 import com.lunacalendar.app.ui.MarkerPreview
 import com.lunacalendar.app.ui.MarkerSettingsLink
 import com.lunacalendar.app.ui.Section
@@ -69,78 +71,56 @@ internal fun WidgetOptions(
         SettingsHeader(title, !enabled, cancel) {
             FilledTonalButton(save, enabled = enabled) { Text("Save") }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-            val wide = state.vaultExists && maxWidth >= 720.dp
-            val content = Modifier.widthIn(max = if (wide) 1040.dp else 560.dp).fillMaxWidth()
-                .verticalScroll(scroll).padding(16.dp)
-            val spacing = Arrangement.spacedBy(18.dp)
-            val calendars: @Composable () -> Unit = {
-                DisplayOptions(kind, config, enabled, change) { markerEditor.open = true }
-                val sources = if (showAccounts) "System, account and Private" else "System and Private"
-                Text("Selected $sources events show times, titles and locations even when the vault is locked. " +
-                    "Your launcher may keep a copy.", Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Section("System calendars") {
-                    if (!state.calendarAccess) {
-                        TextButton(requestAccess, Modifier.padding(horizontal = 4.dp), enabled = enabled) {
-                            Text("Allow calendar access")
-                        }
-                    } else {
-                        CalendarChecks(state, state.calendars, config.system, EventStorage.SYSTEM) {
-                            change(config.copy(system = it))
-                        }
+        SettingsSections(scroll, spacing = 18.dp) {
+            DisplayOptions(kind, config, enabled, change) { markerEditor.open = true }
+            val sources = if (showAccounts) "System, account and Private" else "System and Private"
+            Text("Selected $sources events show times, titles and locations even when the vault is locked. " +
+                "Your launcher may keep a copy.", Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Section("System calendars") {
+                if (!state.calendarAccess) {
+                    TextButton(requestAccess, Modifier.padding(horizontal = 4.dp), enabled = enabled) {
+                        Text("Allow calendar access")
                     }
-                }
-                if (showAccounts) Section("Account calendars") {
-                    CalendarChecks(state, state.accountCalendars, config.accountCalendars, EventStorage.SYSTEM,
-                        accounts = true) { change(config.copy(accountCalendars = it.orEmpty())) }
-                }
-                val holidays = state.preferences.holidays.filter { it.visible }.map { WidgetSource(it.key, it.name, it.color) }
-                if (holidays.isNotEmpty()) Section("Holidays") {
-                    CalendarChecks(holidays, config.holidayCalendars, enabled, storage = null) {
-                        change(config.copy(holidayCalendars = it))
-                    }
-                }
-                Section("Private calendars") {
-                    CalendarChecks(state, state.privateCalendars, config.privateCalendars, EventStorage.PRIVATE) {
-                        change(config.copy(privateCalendars = it))
+                } else {
+                    CalendarChecks(state, state.calendars, config.system, EventStorage.SYSTEM) {
+                        change(config.copy(system = it))
                     }
                 }
             }
-            val encryptedCalendars: @Composable () -> Unit = {
-                if (showEncrypted) Section("Encrypted calendars") {
-                    if (state.unlocked) {
-                        val sources = buildList {
-                            add(WidgetSource(0L, "Personal", null))
-                            state.encryptedCalendars.filter { it.visible }.forEach {
-                                add(WidgetSource(it.id, it.name, it.color))
-                            }
-                        }
-                        CalendarChecks(sources, config.encryptedCalendars, enabled, EventStorage.ENCRYPTED) {
-                            change(config.copy(encryptedCalendars = it))
-                        }
-                    } else {
-                        TextButton(unlock, Modifier.padding(horizontal = 4.dp), enabled = enabled) {
-                            Icon(Icons.Outlined.Lock, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Unlock to choose calendars")
-                        }
-                    }
+            if (showAccounts) Section("Account calendars") {
+                CalendarChecks(state, state.accountCalendars, config.accountCalendars, EventStorage.SYSTEM,
+                    accounts = true) { change(config.copy(accountCalendars = it.orEmpty())) }
+            }
+            val holidays = state.preferences.holidays.filter { it.visible }.map { WidgetSource(it.key, it.name, it.color) }
+            if (holidays.isNotEmpty()) Section("Holidays") {
+                CalendarChecks(holidays, config.holidayCalendars, enabled, storage = null) {
+                    change(config.copy(holidayCalendars = it))
                 }
             }
-            if (wide) {
-                Row(content, horizontalArrangement = spacing) {
-                    Column(Modifier.weight(1f), verticalArrangement = spacing) {
-                        calendars()
-                        encryptedCalendars()
-                    }
-                    Column(Modifier.weight(1f)) { PrivacyOptions(config, enabled, change) }
+            Section("Private calendars") {
+                CalendarChecks(state, state.privateCalendars, config.privateCalendars, EventStorage.PRIVATE) {
+                    change(config.copy(privateCalendars = it))
                 }
-            } else {
-                Column(content, verticalArrangement = spacing) {
-                    calendars()
-                    if (state.vaultExists) PrivacyOptions(config, enabled, change)
-                    encryptedCalendars()
+            }
+            if (state.vaultExists) PrivacyOptions(config, enabled, change)
+            if (showEncrypted) Section("Encrypted calendars") {
+                if (state.unlocked) {
+                    val sources = buildList {
+                        add(WidgetSource(0L, "Personal", null))
+                        state.encryptedCalendars.filter { it.visible }.forEach {
+                            add(WidgetSource(it.id, it.name, it.color))
+                        }
+                    }
+                    CalendarChecks(sources, config.encryptedCalendars, enabled, EventStorage.ENCRYPTED) {
+                        change(config.copy(encryptedCalendars = it))
+                    }
+                } else {
+                    TextButton(unlock, Modifier.padding(horizontal = 4.dp), enabled = enabled) {
+                        Icon(Icons.Outlined.Lock, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Unlock to choose calendars")
+                    }
                 }
             }
         }
@@ -188,8 +168,7 @@ private fun WidgetMarkerOptions(kind: WidgetKind, app: EventMarkers, custom: Eve
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         SettingsHeader("Event markers", false, back)
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsForm(maxSingleWidth = 560.dp, allowSplit = custom != null, primary = {
             InlineChoices(listOf(false, true), custom != null, { if (it) "This widget" else "Follow app" }) { own ->
                 if (own && custom == null) change(editor.previous ?: app)
                 if (!own && custom != null) {
@@ -198,13 +177,15 @@ private fun WidgetMarkerOptions(kind: WidgetKind, app: EventMarkers, custom: Eve
                 }
             }
             MarkerPreview(custom ?: app, fullMonth = false, month = kind == WidgetKind.MONTH)
+            if (custom != null) MarkerDefaults(custom, change)
+        }, secondary = {
             if (custom == null) {
                 StorageNote("Uses the styles in Settings → Display → Event markers.")
             } else {
-                MarkerControls(custom, change)
+                MarkerOverrides(custom, change)
                 StorageNote("Hiding a marker leaves the event visible.")
             }
-        }
+        })
     }
 }
 

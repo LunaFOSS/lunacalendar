@@ -2,13 +2,13 @@ package com.lunacalendar.app.ui
 
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -200,9 +202,7 @@ internal fun SettingsScreen(state: CalendarState, model: CalendarViewModel, requ
         }
         val searchScroll = rememberScrollState()
         LaunchedEffect(query) { searchScroll.scrollTo(0) }
-        Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().verticalScroll(if (searching) searchScroll else scroll)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        SettingsSections(if (searching) searchScroll else scroll, spacing = 22.dp) {
             if (listOf(display, markers, calendars, accounts, holidays, storage, security, appearance, reminders, screenshots, transfer, aboutLink,
                     licenseLink, devices.isNotEmpty(), vaults.isNotEmpty()).none { it }) Text("No settings found")
             if (display || markers) Section("Display") {
@@ -381,7 +381,8 @@ private fun CalendarRow(name: String, color: Int, visible: Boolean, enabled: Boo
 @Composable
 internal fun SettingsHeader(title: String, busy: Boolean, back: () -> Unit, encrypted: Boolean = false,
     action: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 12.dp),
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    Row(Modifier.fillMaxWidth().heightIn(min = if (landscape) 48.dp else 56.dp).padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = back, enabled = !busy) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
         if (encrypted) Icon(Icons.Outlined.Lock, "Encrypted", Modifier.size(18.dp))
@@ -417,8 +418,8 @@ private fun DisplaySettings(prefs: Preferences, update: (Preferences) -> Unit) {
 
 @Composable
 internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleSmall,
+    Column(Modifier.semantics { isTraversalGroup = true }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary)
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), content = content)

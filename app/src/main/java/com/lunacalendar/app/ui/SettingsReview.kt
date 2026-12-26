@@ -1,8 +1,8 @@
 package com.lunacalendar.app.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.material3.*
@@ -25,23 +25,25 @@ internal fun SettingsReview(page: Transfer.Settings, busy: Boolean, select: (Set
     val visible = remember(shown) { shown.filter { it.available }.mapTo(mutableSetOf()) { it.id } }
     val selected = page.selected
     val colors = MaterialTheme.colorScheme
-    LazyColumn(Modifier.widthIn(max = 620.dp).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-        item {
+    SettingsGrid(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+        item(span = { GridItemSpan(if (page.importing) maxLineSpan else 1) }) {
             StorageNote(if (page.importing) "Only checked settings and calendar rules will be replaced. Events and passwords stay unchanged."
                 else "Selected settings, calendar names and rules are saved in plain text. Events, passwords and vault data are excluded.")
-            if (page.importing) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(changes, { changes = !changes }, { Text("Changes (${page.rows.count { it.changed }})") })
-                    FilterChip(warnings, { warnings = !warnings }, { Text("Warnings (${page.rows.count { it.warning != null }})") })
-                }
+        }
+        if (page.importing) item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(changes, { changes = !changes }, { Text("Changes (${page.rows.count { it.changed }})") })
+                FilterChip(warnings, { warnings = !warnings }, { Text("Warnings (${page.rows.count { it.warning != null }})") })
             }
+        }
+        item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${selected.size} selected", Modifier.weight(1f))
                 TextButton({ select(selected + visible) }, enabled = !busy && !selected.containsAll(visible)) { Text("All") }
                 TextButton({ select(selected - visible) }, enabled = !busy && selected.any { it in visible }) { Text("None") }
             }
-            if (shown.isEmpty()) Text("No matching settings")
         }
+        if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text("No matching settings") }
         for ((section, rows) in shown.groupBy { it.section }) {
             val ids = rows.filter { it.available }.map { it.id }
             val checked = when (ids.count { it in selected }) {
@@ -49,15 +51,17 @@ internal fun SettingsReview(page: Transfer.Settings, busy: Boolean, select: (Set
                 ids.size -> ToggleableState.On
                 else -> ToggleableState.Indeterminate
             }
-            item(key = section) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .triStateToggleable(checked, !busy && ids.isNotEmpty(), Role.Checkbox) {
-                        select(if (checked == ToggleableState.On) selected - ids.toSet() else selected + ids)
-                    }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TriStateCheckbox(checked, null, enabled = !busy && ids.isNotEmpty())
-                    Text(section, style = MaterialTheme.typography.titleSmall, color = colors.primary)
+            item(key = section, span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .triStateToggleable(checked, !busy && ids.isNotEmpty(), Role.Checkbox) {
+                            select(if (checked == ToggleableState.On) selected - ids.toSet() else selected + ids)
+                        }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TriStateCheckbox(checked, null, enabled = !busy && ids.isNotEmpty())
+                        Text(section, style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                    }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
             }
             items(rows, key = { it.id }) { row ->
                 val enabled = !busy && row.available

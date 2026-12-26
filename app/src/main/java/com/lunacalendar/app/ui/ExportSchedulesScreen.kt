@@ -4,10 +4,7 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -108,8 +105,8 @@ internal fun ExportPlanList(
             }
             return@Column
         }
-        LazyColumn(Modifier.widthIn(max = 560.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsGrid(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+            rowSpacing = 16.dp, allowSplit = plans.size > 1) {
             items(plans, key = { it.id }) { plan ->
                 val active = plan.id in running
                 val enabled = !busy && !active
@@ -248,87 +245,73 @@ internal fun ExportPlanEditor(
                 FilledTonalButton(unlock, enabled = enabled) { Text("Unlock") }
             } else FilledTonalButton(::submit, enabled = ready) { Text("Save") }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            val wide = maxWidth >= 720.dp
-            val modifier = Modifier.widthIn(max = if (wide) 1040.dp else 560.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(16.dp)
-            val spacing = Arrangement.spacedBy(16.dp)
-            val schedule: @Composable () -> Unit = {
-                Section("Schedule") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            NumberField("Every", every, 999, Modifier.width(92.dp)) { text ->
-                                if (enabled) {
-                                    every = text
-                                    text.toIntOrNull()?.takeIf { it in 1..999 }?.let { change(plan.copy(every = it)) }
-                                }
-                            }
-                            Options(plan.unit, ExportUnit.entries, { it.label(every.toIntOrNull()) }, Modifier.weight(1f)) {
-                                if (enabled) change(plan.copy(unit = it))
+        SettingsForm(maxSingleWidth = 560.dp, primary = {
+            Section("Schedule") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        NumberField("Every", every, 999, Modifier.width(92.dp)) { text ->
+                            if (enabled) {
+                                every = text
+                                text.toIntOrNull()?.takeIf { it in 1..999 }?.let { change(plan.copy(every = it)) }
                             }
                         }
-                        ScheduleDate("Start", plan.start.toLocalDate(), enabled, onDate = {
-                            change(plan.copy(start = it.atTime(plan.start.toLocalTime())))
-                        }) {
-                            ScheduleTime("Start time", plan.start.toLocalTime(), enabled) {
-                                change(plan.copy(start = plan.start.toLocalDate().atTime(it)))
-                            }
-                        }
-                        HorizontalDivider()
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled, onClick = pickFolder),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(if (plan.folder.isBlank()) "Choose folder" else plan.folderLabel(), Modifier.weight(1f),
-                                color = MaterialTheme.colorScheme.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Icon(Icons.Outlined.ChevronRight, "Choose export folder", Modifier.size(20.dp))
-                        }
-                        if (needsVault) Text("If the vault is locked, this export runs when you unlock it.",
-                            Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (missing) {
-                            Text("A selected calendar is unavailable.", color = MaterialTheme.colorScheme.error)
-                            TextButton({
-                                change(plan.copy(options = options.copy(
-                                    system = if (state.calendarAccess) options.system?.intersect(system) else options.system,
-                                    privateCalendars = options.privateCalendars?.intersect(privateIds),
-                                    holidayCountries = options.holidayCountries.intersect(state.holidayCountries),
-                                    encryptedCalendars = if (state.unlocked) options.encryptedCalendars?.intersect(encrypted)
-                                        else options.encryptedCalendars,
-                                )))
-                            }, enabled = enabled) { Text("Remove unavailable calendars") }
+                        Options(plan.unit, ExportUnit.entries, { it.label(every.toIntOrNull()) }, Modifier.weight(1f)) {
+                            if (enabled) change(plan.copy(unit = it))
                         }
                     }
+                    ScheduleDate("Start", plan.start.toLocalDate(), enabled, onDate = {
+                        change(plan.copy(start = it.atTime(plan.start.toLocalTime())))
+                    }) {
+                        ScheduleTime("Start time", plan.start.toLocalTime(), enabled) {
+                            change(plan.copy(start = plan.start.toLocalDate().atTime(it)))
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled, onClick = pickFolder),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(if (plan.folder.isBlank()) "Choose folder" else plan.folderLabel(), Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Outlined.ChevronRight, "Choose export folder", Modifier.size(20.dp))
+                    }
+                    if (needsVault) Text("If the vault is locked, this export runs when you unlock it.",
+                        Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (missing) {
+                        Text("A selected calendar is unavailable.", color = MaterialTheme.colorScheme.error)
+                        TextButton({
+                            change(plan.copy(options = options.copy(
+                                system = if (state.calendarAccess) options.system?.intersect(system) else options.system,
+                                privateCalendars = options.privateCalendars?.intersect(privateIds),
+                                holidayCountries = options.holidayCountries.intersect(state.holidayCountries),
+                                encryptedCalendars = if (state.unlocked) options.encryptedCalendars?.intersect(encrypted)
+                                    else options.encryptedCalendars,
+                            )))
+                        }, enabled = enabled) { Text("Remove unavailable calendars") }
+                    }
                 }
-                if (backup && plan.folder.isNotBlank() && !locked) {
-                    Section("Encryption") {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Android Keystore protects the saved backup password." +
-                                if (kept) " Leave both fields empty to keep it." else "",
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            PasswordField(password, "Backup password", enabled, { password = it })
-                            PasswordField(confirmation, "Confirm password", enabled, { confirmation = it },
-                                imeAction = ImeAction.Done, onDone = ::submit)
-                            if (issue != null && (password.isNotEmpty() || confirmation.isNotEmpty())) {
-                                Text(issue, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                            }
+            }
+            if (backup && plan.folder.isNotBlank() && !locked) {
+                Section("Encryption") {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Android Keystore protects the saved backup password." +
+                            if (kept) " Leave both fields empty to keep it." else "",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        PasswordField(password, "Backup password", enabled, { password = it })
+                        PasswordField(confirmation, "Confirm password", enabled, { confirmation = it },
+                            imeAction = ImeAction.Done, onDone = ::submit)
+                        if (issue != null && (password.isNotEmpty() || confirmation.isNotEmpty())) {
+                            Text(issue, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             }
-            val selection: @Composable () -> Unit = {
-                ExportChoices(state.copy(exportOptions = options, calendarBusy = !enabled), requestAccess, unlock,
-                    { change(plan.copy(options = it)) }, includeSettings = true)
-            }
-            if (wide) Row(modifier, horizontalArrangement = spacing) {
-                Column(Modifier.weight(1f), verticalArrangement = spacing) { schedule() }
-                Column(Modifier.weight(1f), verticalArrangement = spacing) { selection() }
-            } else Column(modifier, verticalArrangement = spacing) {
-                schedule()
-                selection()
-            }
-        }
+        }, secondary = {
+            ExportChoices(state.copy(exportOptions = options, calendarBusy = !enabled), requestAccess, unlock,
+                { change(plan.copy(options = it)) }, includeSettings = true)
+        })
     }
     if (confirmPlain && ready) {
         AlertDialog(onDismissRequest = { confirmPlain = false }, title = { Text("Schedule plaintext exports?") },

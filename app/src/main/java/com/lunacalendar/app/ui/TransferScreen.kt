@@ -82,22 +82,27 @@ internal fun TransferScreen(
             SettingsReview(page, busy, transfers::selectSettings)
             return@Column
         }
+        if (page == Transfer.Export) {
+            SettingsForm(maxSingleWidth = 560.dp, primary = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton({ model.schedules.open(state.exportOptions) }, Modifier.fillMaxWidth(), enabled = !busy && !state.loading) {
+                        Text("Schedule export")
+                    }
+                    if (state.vaultExists && state.exportOptions.includesEncrypted &&
+                        (!state.unlocked || state.exportEncryptedIds.isNotEmpty())) {
+                        StorageNote("Scheduled exports with encrypted events wait for you to unlock the vault.")
+                    }
+                }
+                ExportFormat(state, transfers::setExportOptions)
+            }, secondary = {
+                ExportSources(state, requestAccess, model::unlock, transfers::setExportOptions)
+            })
+            return@Column
+        }
         key(page) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (page) {
-                    Transfer.Export -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            OutlinedButton({ model.schedules.open(state.exportOptions) }, Modifier.fillMaxWidth(), enabled = !busy && !state.loading) {
-                                Text("Schedule export")
-                            }
-                            if (state.vaultExists && state.exportOptions.includesEncrypted &&
-                                (!state.unlocked || state.exportEncryptedIds.isNotEmpty())) {
-                                StorageNote("Scheduled exports with encrypted events wait for you to unlock the vault.")
-                            }
-                        }
-                        ExportChoices(state, requestAccess, model::unlock, transfers::setExportOptions)
-                    }
                     Transfer.OpenBackup, Transfer.SaveBackup -> BackupPassword(page == Transfer.SaveBackup,
                         busy, state.error, transfers::backupPassword)
                     Transfer.ConfirmPlaintext -> {
@@ -108,8 +113,7 @@ internal fun TransferScreen(
                             Text("Export without encryption")
                         }
                     }
-                    is Transfer.Settings, Transfer.ReadingSettings -> Unit
-                    is Transfer.Restore -> Unit
+                    Transfer.Export, is Transfer.Settings, Transfer.ReadingSettings, is Transfer.Restore -> Unit
                 }
             }
         }
@@ -121,6 +125,12 @@ private data class Source<T>(val id: T, val name: String, val color: Int? = null
 @Composable
 internal fun ExportChoices(state: CalendarState, requestAccess: () -> Unit, unlock: () -> Unit,
     change: (ExportOptions) -> Unit, includeSettings: Boolean = false) {
+    ExportFormat(state, change, includeSettings)
+    if (state.exportOptions.format != TransferFile.SETTINGS) ExportSources(state, requestAccess, unlock, change)
+}
+
+@Composable
+private fun ExportFormat(state: CalendarState, change: (ExportOptions) -> Unit, includeSettings: Boolean = false) {
     val options = state.exportOptions
     val enabled = !state.calendarBusy
     val formats = listOf(TransferFile.BACKUP, TransferFile.PLAIN, TransferFile.ICS) +
@@ -159,7 +169,13 @@ internal fun ExportChoices(state: CalendarState, requestAccess: () -> Unit, unlo
             CheckRow("Include attachments", options.attachments, enabled) { change(options.copy(attachments = it)) }
         }
     }
-    if (options.format == TransferFile.SETTINGS) return
+}
+
+@Composable
+private fun ExportSources(state: CalendarState, requestAccess: () -> Unit, unlock: () -> Unit,
+    change: (ExportOptions) -> Unit) {
+    val options = state.exportOptions
+    val enabled = !state.calendarBusy
     if (state.calendarAccess) {
         val sources = state.calendars.map { Source(it.id, it.name, state.preferences.calendarRules[it.id]?.color ?: it.color) }
         SourceSection("System calendars", sources, options.system, enabled) { change(options.copy(system = it)) }
@@ -288,8 +304,7 @@ private fun RestoreScreen(
                 if (reducesProtection) confirming = true else transfers.restoreBackup(options)
             }, enabled = enabled && selected.isNotEmpty() && (!publishes || state.calendarAccess)) { Text("Import") }
         }
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SettingsForm(maxSingleWidth = 560.dp, primary = {
             Section("Destination") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val targets = RestoreTarget.entries.filter { storage == null || it != RestoreTarget.ORIGINAL }
@@ -341,6 +356,7 @@ private fun RestoreScreen(
                     CheckRow("Include attachments", options.attachments, enabled) { options = options.copy(attachments = it) }
                 }
             }
+        }, secondary = {
             Section(if (page.plain) "Plaintext backup" else "Encrypted backup") {
                 if (all.size > 1) {
                     CheckRow("All calendars", options.calendars == all && options.excludedEvents.values.all { it.isEmpty() },
@@ -365,7 +381,7 @@ private fun RestoreScreen(
                     }
                 }
             }
-        }
+        })
     }
     if (confirming) AlertDialog(onDismissRequest = { confirming = false },
         title = { Text(if (publishes) "Import to system calendars?" else "Import without encryption?") },

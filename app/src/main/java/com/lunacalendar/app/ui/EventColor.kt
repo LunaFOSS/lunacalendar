@@ -8,11 +8,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
@@ -101,13 +99,13 @@ internal fun EventColorPicker(
         hex = Color.hsv(value.hue, value.saturation, value.brightness).toArgb().hex()
     }
     BackHandler(onBack = onDismiss)
-    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 380.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().imePadding()) {
+        SettingsForm(spacing = 8.dp, singlePadding = 20.dp, maxSingleWidth = 420.dp, primary = {
             Text(title, style = MaterialTheme.typography.titleLarge)
             preview?.invoke(picked ?: initial ?: default)
             ColorPlane(point, ::select)
             HueStrip(point, ::select)
+        }, secondary = {
             FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 5,
                 horizontalArrangement = Arrangement.SpaceEvenly) {
                 for ((name, color) in extraSwatches + swatches) {
@@ -130,7 +128,7 @@ internal fun EventColorPicker(
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 TextButton(onClick = { onApply(picked) }, enabled = picked != null) { Text("Apply") }
             }
-        }
+        })
     }
 }
 
