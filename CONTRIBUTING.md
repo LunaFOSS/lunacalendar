@@ -70,6 +70,8 @@ For noninteractive local signing, supply `LUNA_KEYSTORE_FILE`, `LUNA_KEYSTORE_PA
 | `LUNA_KEY_ALIAS` | `lunacalendar` |
 | `LUNA_KEY_PASSWORD` | Key password, even if it matches the keystore password |
 
+Optionally set the Actions repository variable `LUNA_CERT_SHA256` to the independently recorded SHA-256 fingerprint of this app’s signing certificate. Use hex digits with or without colons. When set, the job stops before signing if the certificate differs.
+
 ### Prepare a draft
 
 Increase `versionCode` and set a three-part `versionName` in [app/build.gradle.kts](app/build.gradle.kts). Check the package, release notes, dependency inventory and licenses. Have **Build and test → Verify** pass on the reviewed commit. When ready for a public tag, push a new annotated `v<versionName>` tag for that commit. The tag is visible independently of the draft.
@@ -99,3 +101,18 @@ Compare the certificate fingerprint with your independent record. Install and te
 ## Licensing
 
 Contributions are licensed under [GPL-3.0-only](LICENSE). Preserve upstream notices and update [third-party notices](THIRD_PARTY_NOTICES.md) and packaged license assets when dependencies or artwork change. The release build checks the inventory against the resolved runtime classpath. Provide access to the matching corresponding source alongside each distributed APK, including build scripts and required dependency sources. See [GPL section 6](LICENSE#L93).
+
+<!-- luna-tools begin -->
+## Shared maintenance
+
+This checkout builds independently. You can propose changes here without a second checkout.
+The LunaFOSS maintainers sync the Gradle and Robolectric CI helpers, their download tests,
+the APK checker and the Dependabot configuration from `luna-tools`. Run
+`bash .github/scripts/test-ci.sh` after editing the scripts.
+
+When updating dependencies, review licenses, notices and the final APK permissions.
+After building the unsigned release with `ANDROID_HOME` set, run
+`python3 .github/scripts/check-apk.py app/build/outputs/apk/release/app-release-unsigned.apk`.
+Explain any permission change in the pull request and update `.github/apk-policy.json`
+only after verifying why the installed app needs it.
+<!-- luna-tools end -->

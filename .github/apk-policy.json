@@ -1,0 +1,14 @@
+{
+  "package": "com.lunacalendar.app",
+  "permissions": {
+    "android.permission.POST_NOTIFICATIONS": null,
+    "android.permission.READ_CALENDAR": null,
+    "android.permission.RECEIVE_BOOT_COMPLETED": null,
+    "android.permission.SCHEDULE_EXACT_ALARM": 32,
+    "android.permission.USE_BIOMETRIC": null,
+    "android.permission.USE_EXACT_ALARM": null,
+    "android.permission.USE_FINGERPRINT": null,
+    "android.permission.WRITE_CALENDAR": null,
+    "com.lunacalendar.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION": null
+  }
+}

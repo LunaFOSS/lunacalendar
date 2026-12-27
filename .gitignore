@@ -56,3 +56,9 @@ keystore.properties
 signing.properties
 .env
 .env.*
+
+# Local signing material and generated files
+*.base64
+*.pkcs12
+*.bks
+*.private
